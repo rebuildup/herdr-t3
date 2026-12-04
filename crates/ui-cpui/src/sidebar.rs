@@ -466,7 +466,10 @@ fn search_block(ui: &mut Ui<'_>, view: &mut SidebarView, bridge: &BridgeHost) {
                         let _ = ui
                             .text_input(&mut view.query)
                             .placeholder("Search")
-                            .clearable();
+                            .clearable()
+                            // Canonical `onSearchKeyDown`: Escape clears
+                            // the query and keeps focus.
+                            .escape_clears();
                     });
                 // `SidebarHeaderIconButton` "New workspace" — target =
                 // first online machine, else local, else first.

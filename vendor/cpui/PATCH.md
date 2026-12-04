@@ -318,3 +318,13 @@ close.origin.x`) instead of a fixed pitch. Verified on macOS real
 hardware: AX frames now report on-screen positions (e.g. `zoom` at
 window + ~(61,18)) and a synthetic CGEvent click on the zoom button
 toggles window zoom.
+
+Twenty-first addition — `TextInput::escape_clears` (hoxay #1015 L1b
+search parity): the editor's `Key::Escape` arm unconditionally dropped
+focus (`ctx.focus = None`), so an app-level "Escape clears the query"
+handler could never observe the key without also losing focus. The new
+opt-in flag clears the value, resets the caret, relayouts, reports
+`changed`, and keeps focus — matching the canonical sidebar search
+`onSearchKeyDown` (`Escape → setQuery("")`, input stays focused).
+Default (`false`) preserves the stock blur-on-Escape for every other
+input.
