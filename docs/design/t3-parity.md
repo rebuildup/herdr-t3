@@ -46,7 +46,7 @@ source of truth. Each feature is classified by where its data comes from:
 
 | T3 feature | Class | Notes |
 |---|---|---|
-| Agent details panel | [herdr] | cwd, status, seq, machine |
+| Agent details panel | [herdr] | #922 — docked `agent-details:<pane>` right-panel surface (cwd, status, seq, machine + internal ids, process info, agent explain/output via `usePaneDiagnostics`); `PaneDetailsDialog` retained for cross-machine sidebar rows |
 | Preview browser surface | [excluded-adjacent] | T3 preview is provider-tooling; revisit if a herdr-native analog exists |
 | Files / diff surface | [plugin] | `herdr-plugins.git/v1` pinned @d057830 (ADR-0012/0018): status + grouped files/path-scoped diff + log + compare connected (#220/#227), explicit-only mutations (stage/unstage/commit/branch/upstream/fetch/push, `remote` list) connected (#228, capability-gated per host); forge `pr status|list|view|create` connected (#229, gh-gated: `gh_missing`/`gh_error` shown as reasons); strict argv parsing with `usage` exit-2 errors classified distinctly (#265) |
 | Issue detail panel | [cli]/[upstream] | needs issue identity (see Issues below) |

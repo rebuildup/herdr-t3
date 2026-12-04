@@ -49,6 +49,29 @@ describe("rightPanelStore", () => {
     expect(state.surfaces[0]).toMatchObject({ paneId: "p2" });
   });
 
+  test("agent-details is pane-scoped: one tab per pane, payload refreshes", () => {
+    const scope = `${SCOPE}:agent-details`;
+    const detailsA: RightPanelSurface = {
+      id: "agent-details:p1",
+      kind: "agent-details",
+      paneId: "p1",
+    };
+    const detailsB: RightPanelSurface = {
+      id: "agent-details:p2",
+      kind: "agent-details",
+      paneId: "p2",
+    };
+    openSurface(scope, detailsA);
+    openSurface(scope, detailsB);
+    openSurface(scope, detailsA);
+    const state = getPanelState(scope);
+    expect(state.surfaces.map((s) => s.id)).toEqual([
+      "agent-details:p1",
+      "agent-details:p2",
+    ]);
+    expect(state.activeSurfaceId).toBe("agent-details:p1");
+  });
+
   test("activateSurface only targets existing surfaces", () => {
     const scope = `${SCOPE}:activate`;
     openSurface(scope, projects);

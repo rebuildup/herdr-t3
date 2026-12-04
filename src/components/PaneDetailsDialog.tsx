@@ -13,7 +13,7 @@ import { usePaneDiagnostics } from "../lib/paneDiagnostics";
 import { agentStatusLabel, isKnownAgentStatus } from "./AgentStatusBadge";
 import type { PaneInfo, PaneProcessInfoProcess } from "../../shared/protocol";
 
-function Field({ label, value }: { label: string; value: React.ReactNode }) {
+export function PaneDetailsField({ label, value }: { label: string; value: React.ReactNode }) {
   if (value === null || value === undefined || value === "") return null;
   return (
     // Agent-state keys are long identifiers (e.g.
@@ -27,7 +27,7 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
-function ProcessRow({ process }: { process: PaneProcessInfoProcess }) {
+export function PaneProcessRow({ process }: { process: PaneProcessInfoProcess }) {
   const detail = process.cmdline ?? process.argv?.join(" ") ?? process.argv0 ?? process.name;
   return (
     <div className="flex gap-2 text-xs">
@@ -90,20 +90,20 @@ export function PaneDetailsDialog({
         {pane ? (
           <DialogPanel>
             <section className="flex flex-col gap-1">
-              <Field label="workspace" value={pane.workspace_id} />
-              <Field label="tab" value={pane.tab_id} />
-              <Field label="pane" value={pane.pane_id} />
-              <Field label="terminal" value={pane.terminal_id} />
-              <Field label="title" value={pane.terminal_title_stripped ?? pane.terminal_title ?? pane.title} />
-              <Field label="label" value={pane.label} />
-              <Field label="agent" value={pane.agent} />
-              <Field label="cwd" value={pane.cwd} />
-              <Field label="foreground cwd" value={pane.foreground_cwd} />
-              <Field
+              <PaneDetailsField label="workspace" value={pane.workspace_id} />
+              <PaneDetailsField label="tab" value={pane.tab_id} />
+              <PaneDetailsField label="pane" value={pane.pane_id} />
+              <PaneDetailsField label="terminal" value={pane.terminal_id} />
+              <PaneDetailsField label="title" value={pane.terminal_title_stripped ?? pane.terminal_title ?? pane.title} />
+              <PaneDetailsField label="label" value={pane.label} />
+              <PaneDetailsField label="agent" value={pane.agent} />
+              <PaneDetailsField label="cwd" value={pane.cwd} />
+              <PaneDetailsField label="foreground cwd" value={pane.foreground_cwd} />
+              <PaneDetailsField
                 label="agent session"
                 value={pane.agent_session ? `${pane.agent_session.agent} ${pane.agent_session.value}` : null}
               />
-              <Field
+              <PaneDetailsField
                 label="scroll"
                 value={
                   pane.scroll?.offset_from_bottom !== undefined
@@ -122,10 +122,10 @@ export function PaneDetailsDialog({
                 </div>
               ) : processInfo ? (
                 <>
-                  <Field label="shell pid" value={processInfo.shell_pid ?? null} />
-                  <Field label="tty" value={processInfo.tty} />
+                  <PaneDetailsField label="shell pid" value={processInfo.shell_pid ?? null} />
+                  <PaneDetailsField label="tty" value={processInfo.tty} />
                   {processInfo.foreground_processes.map((p) => (
-                    <ProcessRow key={p.pid} process={p} />
+                    <PaneProcessRow key={p.pid} process={p} />
                   ))}
                 </>
               ) : (
@@ -139,7 +139,7 @@ export function PaneDetailsDialog({
                 </div>
                 {explainEntries.length > 0 ? (
                   explainEntries.map(([key, value]) => (
-                    <Field key={key} label={key} value={String(value)} />
+                    <PaneDetailsField key={key} label={key} value={String(value)} />
                   ))
                 ) : (
                   <div className="text-xs text-muted-foreground">no explanation available</div>

@@ -3718,17 +3718,33 @@
     "windows-11"
    ],
    "operations": [
-    "right-panel host",
-    "agent details (cwd/status/seq/machine)"
+    "pane-scoped docked right-panel surface (agent-details:<pane_id> tab per pane, workspace-scoped like git)",
+    "cwd/status/seq/machine plus internal ids (workspace/tab/pane/terminal/title/label/agent session/scroll/revision/state+completion seq)",
+    "on-demand pane.process_info / agent.explain / agent.read diagnostics, per-fetch failure isolation (shared usePaneDiagnostics)",
+    "closed pane degrades to an empty state; agent section only for agent panes",
+    "entry points: pane Details… menu (header overflow + pane context menu + context card), sidebar agent rows (local machine), panel add-surface action",
+    "PaneDetailsDialog retained for cross-machine sidebar rows"
    ],
    "errors": [],
    "side_effects": [],
-   "scenarios": [],
-   "evidence": [],
-   "stage": "not-started",
+   "scenarios": [
+    "src/shell/rightPanelStore.test.ts"
+   ],
+   "evidence": [
+    "src/components/AgentDetailsSurface.tsx",
+    "src/components/PaneDetailsDialog.tsx",
+    "src/shell/RightPanel.tsx",
+    "src/shell/rightPanelStore.ts",
+    "src/shell/WorkspaceHeader.tsx",
+    "src/shell/WorkspaceCanvas.tsx",
+    "src/shell/WorkspaceSidebar.tsx"
+   ],
+   "stage": "current-verified",
    "status": {
-    "implemented": false,
-    "known_issues": [],
+    "implemented": true,
+    "known_issues": [
+     "real-device interactive verification pending (open tab, live diagnostics refresh)"
+    ],
     "os_gaps": [],
     "upstream_deps": [],
     "excluded": false

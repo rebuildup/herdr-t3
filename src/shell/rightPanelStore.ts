@@ -14,6 +14,7 @@ import { getLocalStorageJson, setLocalStorageJson } from "~/lib/localStorage";
 
 export type RightPanelSurface =
   | { id: `git:${string}`; kind: "git"; paneId: string }
+  | { id: `agent-details:${string}`; kind: "agent-details"; paneId: string }
   | { id: "projects"; kind: "projects" }
   | { id: "scripts"; kind: "scripts" }
   | { id: "checkpoints"; kind: "checkpoints"; paneId: string | null }
@@ -87,6 +88,11 @@ function isSurface(value: unknown): value is RightPanelSurface {
   switch (s.kind) {
     case "git":
       return s.id.startsWith("git:") && typeof (value as { paneId?: unknown }).paneId === "string";
+    case "agent-details":
+      return (
+        s.id.startsWith("agent-details:") &&
+        typeof (value as { paneId?: unknown }).paneId === "string"
+      );
     case "checkpoints":
       return (
         s.id === "checkpoints" &&

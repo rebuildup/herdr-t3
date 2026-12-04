@@ -598,12 +598,13 @@
    "ui_icon": "UiIcon::Info",
    "asset": "icons/info.svg",
    "status": "mapped",
-   "import_sites": 6,
+   "import_sites": 7,
    "files": [
     "src/components/UsageSurface.tsx",
     "src/components/ui/toast.tsx",
     "src/shell/AgentRow.tsx",
     "src/shell/PaneContextCard.tsx",
+    "src/shell/RightPanel.tsx",
     "src/shell/SettingsModal.tsx",
     "src/shell/WorkspaceHeader.tsx"
    ]

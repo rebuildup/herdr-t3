@@ -32,6 +32,7 @@ import {
   FolderKanbanIcon,
   GitBranchIcon,
   HistoryIcon,
+  InfoIcon,
   GaugeIcon,
   KeyRoundIcon,
   LayersIcon,
@@ -62,7 +63,8 @@ import { ScrollArea } from "~/components/ui/scroll-area";
 import { Sheet, SheetHeader, SheetPopup, SheetTitle } from "~/components/ui/sheet";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { paneTitle } from "~/lib/workspace";
-import type { PaneInfo, WorkspaceInfo } from "../../shared/protocol";
+import type { AgentInfo, PaneInfo, WorkspaceInfo } from "../../shared/protocol";
+import { AgentDetailsSurface } from "~/components/AgentDetailsSurface";
 import { GitSurface } from "~/components/GitSurface";
 import { ProjectsSurface } from "~/components/ProjectsSurface";
 import { ProjectScriptsSurface } from "~/components/ProjectScriptsSurface";
@@ -129,6 +131,7 @@ function panelMaxWidth(rowWidth: number | null): number {
 
 const SURFACE_ICONS: Record<RightPanelSurface["kind"], typeof FolderGit2Icon> = {
   git: FolderGit2Icon,
+  "agent-details": InfoIcon,
   projects: FolderKanbanIcon,
   scripts: SquarePlayIcon,
   checkpoints: HistoryIcon,
@@ -148,6 +151,7 @@ const SURFACE_ICONS: Record<RightPanelSurface["kind"], typeof FolderGit2Icon> = 
 
 const SURFACE_TITLES: Record<RightPanelSurface["kind"], string> = {
   git: "Source Control",
+  "agent-details": "Agent details",
   projects: "Projects",
   scripts: "Project Scripts",
   checkpoints: "Checkpoints",
@@ -170,7 +174,7 @@ function surfaceTitle(
   pane: PaneInfo | null,
 ): string {
   const title = SURFACE_TITLES[surface.kind];
-  if (surface.kind === "git") {
+  if (surface.kind === "git" || surface.kind === "agent-details") {
     return `${title} · ${pane ? paneTitle(pane) : surface.paneId}`;
   }
   return title;
@@ -180,11 +184,13 @@ function SurfaceContent({
   surface,
   machine,
   snapshotPanes,
+  snapshotAgents,
   workspace,
 }: {
   surface: RightPanelSurface;
   machine: string;
   snapshotPanes: PaneInfo[];
+  snapshotAgents: AgentInfo[];
   workspace: WorkspaceInfo | null;
 }) {
   const findPane = (paneId: string | null): PaneInfo | null =>
@@ -194,6 +200,16 @@ function SurfaceContent({
   switch (surface.kind) {
     case "git":
       return <GitSurface machine={machine} pane={findPane(surface.paneId)} />;
+    case "agent-details":
+      return (
+        <AgentDetailsSurface
+          machine={machine}
+          pane={findPane(surface.paneId)}
+          agent={
+            snapshotAgents.find((a) => a.pane_id === surface.paneId) ?? null
+          }
+        />
+      );
     case "projects":
       return <ProjectsSurface machine={machine} />;
     case "scripts":
@@ -245,6 +261,7 @@ function PanelFrame({
   machine,
   workspace,
   snapshotPanes,
+  snapshotAgents,
   addActions,
   ownsDesktopTitleBar,
   onHide,
@@ -256,6 +273,7 @@ function PanelFrame({
   machine: string;
   workspace: WorkspaceInfo | null;
   snapshotPanes: PaneInfo[];
+  snapshotAgents: AgentInfo[];
   addActions: AddAction[];
   /** T3 `ownsDesktopTitleBar`: inline panel on Electron doubles as the
       frameless titlebar drag region (RightPanelTabs.tsx @ 9cc4018c). */
@@ -387,7 +405,7 @@ function PanelFrame({
   const activeSurface =
     surfaces.find((s) => s.id === state.activeSurfaceId) ?? null;
   const activePane =
-    activeSurface?.kind === "git"
+    activeSurface?.kind === "git" || activeSurface?.kind === "agent-details"
       ? (snapshotPanes.find((p) => p.pane_id === activeSurface.paneId) ?? null)
       : null;
   const ActiveIcon = activeSurface ? SURFACE_ICONS[activeSurface.kind] : null;
@@ -434,7 +452,7 @@ function PanelFrame({
             const Icon = SURFACE_ICONS[surface.kind];
             const active = surface.id === state.activeSurfaceId;
             const pane =
-              surface.kind === "git"
+              surface.kind === "git" || surface.kind === "agent-details"
                 ? (snapshotPanes.find((p) => p.pane_id === surface.paneId) ?? null)
                 : null;
             const title = surfaceTitle(surface, pane);
@@ -641,6 +659,7 @@ function PanelFrame({
                 surface={surface}
                 machine={machine}
                 snapshotPanes={snapshotPanes}
+                snapshotAgents={snapshotAgents}
                 workspace={workspace}
               />
             </div>
@@ -784,12 +803,22 @@ export function RightPanel() {
     view.focusedPane ??
     null;
   const snapshotPanes = snapshot?.panes ?? [];
+  const snapshotAgents = snapshot?.agents ?? [];
 
   // Git is pane-scoped: the tab targets the focused pane's repo. Check-
   // points captures the focused pane id too (its create form defaults to
   // "Focused pane"); openSurface refreshes the payload on re-open.
   const gitSurface: RightPanelSurface | null = focusedPane
     ? { id: `git:${focusedPane.pane_id}`, kind: "git", paneId: focusedPane.pane_id }
+    : null;
+  // Agent details is pane-scoped the same way (issue #922): one tab per
+  // pane, title suffix carries the pane label.
+  const agentDetailsSurface: RightPanelSurface | null = focusedPane
+    ? {
+        id: `agent-details:${focusedPane.pane_id}`,
+        kind: "agent-details",
+        paneId: focusedPane.pane_id,
+      }
     : null;
   const checkpointsSurface: RightPanelSurface = {
     id: "checkpoints",
@@ -802,6 +831,13 @@ export function RightPanel() {
       icon: FolderGit2Icon,
       disabled: gitSurface === null,
       run: () => gitSurface && openSurface(scope, gitSurface),
+    },
+    {
+      label: "Agent details",
+      icon: InfoIcon,
+      disabled: agentDetailsSurface === null,
+      run: () =>
+        agentDetailsSurface && openSurface(scope, agentDetailsSurface),
     },
     {
       label: "Projects",
@@ -886,6 +922,7 @@ export function RightPanel() {
       machine={machine}
       workspace={workspace}
       snapshotPanes={snapshotPanes}
+      snapshotAgents={snapshotAgents}
       addActions={allActions}
       ownsDesktopTitleBar={ownsDesktopTitleBar}
       isVisible={narrow ? state.isOpen : true}
