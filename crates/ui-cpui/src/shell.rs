@@ -557,7 +557,9 @@ impl ShellView {
         let (win_w, win_h) = ui.window_size();
         let panel_open = {
             let state = self.panel.store.get(&scope);
-            state.is_open && !state.surfaces.is_empty()
+            // Canonical: the panel renders whenever `isOpen` — zero
+            // surfaces shows the "Open a surface" launcher, not nothing.
+            state.is_open
         };
         let sidebar_block = if self.sidebar_open {
             self.sidebar_width + 1.0
@@ -712,27 +714,6 @@ impl Default for ShellView {
 
 /* ------------------------------ row helpers --------------------------- */
 
-/// Clickable sidebar/canvas row: rounded hover surface, pointer cursor,
-/// returns whether it was activated this frame.
-fn clickable_row(ui: &mut Ui<'_>, selected: bool, content: impl FnOnce(&mut Ui<'_>)) -> bool {
-    let theme = ui.theme();
-    let row = ui
-        .row()
-        .w_fill()
-        .px(8.0)
-        .py(6.0)
-        .rounded(6.0)
-        .items_center()
-        .gap(6.0)
-        .when(selected, |r| r.bg(theme.accent.alpha(0.15)))
-        .hover(|s| s.bg(theme.accent.alpha(0.08)));
-    let (_, response) = row.children_with_response(|ui| content(ui));
-    if response.hovered() {
-        ui.set_cursor(CursorIcon::Pointer);
-    }
-    response.clicked()
-}
-
 fn number_label(n: Option<&Number>) -> Option<String> {
     n.and_then(|n| n.as_i64().or_else(|| n.as_u64().map(|u| u as i64)))
         .map(|v| v.to_string())
@@ -743,6 +724,30 @@ fn icon(ui: &mut Ui<'_>, name: IconName, size: f32, color: cpui::Color) {
     ui.canvas(size, size).paint(move |p| {
         p.icon(name, cpui::Rect::new(0.0, 0.0, size, size), color);
     });
+}
+
+/// Right-panel surface icon — canonical `RightPanelSurface.icon`
+/// mapping approximated with available `IconName` variants (exact
+/// lucide glyphs recorded as an icon-ledger gap).
+fn surface_icon(kind: &str) -> IconName {
+    match kind {
+        "git" => IconName::GitBranch,
+        "projects" => IconName::Package,
+        "scripts" => IconName::Wrench,
+        "checkpoints" => IconName::History,
+        "worktrees" => IconName::Compare,
+        "automations" => IconName::Calendar,
+        "conversations" => IconName::MessageSquare,
+        "usage" => IconName::Cpu,
+        "artifacts" => IconName::Package,
+        "handoffs" => IconName::Send,
+        "sessions" => IconName::Terminal,
+        "controls" => IconName::Settings,
+        "textgen" => IconName::Sparkle,
+        "secrets" => IconName::ShieldCheck,
+        "machines" => IconName::Server,
+        _ => IconName::Info,
+    }
 }
 
 /* ------------------------------ main canvas --------------------------- */
@@ -802,7 +807,9 @@ fn content_region(
         // Right panel: 5px edge-drag handle + the panel column, only
         // while a surface is open (contract §2/§4).
         let state = panel.store.get(scope);
-        if state.is_open && !state.surfaces.is_empty() {
+        // Canonical: render whenever `is_open` — an empty surface list
+        // shows the "Open a surface" launcher (RightPanelEmptyState).
+        if state.is_open {
             panel_resize_handle(ui, panel, panel_max_w);
             right_panel(ui, panel, bridge, machine, scope, dark, router);
         }
@@ -1482,7 +1489,9 @@ fn right_panel(
     router: &mut Router,
 ) {
     let state = panel.store.get(scope);
-    if !state.is_open || state.surfaces.is_empty() {
+    // Canonical renders the column whenever `isOpen`, including with
+    // zero surfaces (the "Open a surface" launcher below).
+    if !state.is_open {
         return;
     }
     panel.ensure_cx(dark);
@@ -1502,14 +1511,15 @@ fn right_panel(
         .h_fill()
         .bg(theme.surface)
         .children(|ui| {
-            // Tab strip — one row per open surface: title activates,
-            // × closes (the store's close_surface neighbor-activation
-            // rule applies).
+            // Tab bar — canonical 52px row (`--workspace-topbar-height`,
+            // border-b border-border/60): scrollable chip tabs (surface
+            // icon + title, active accent+ring, hover ×), "+" add
+            // (menu contents recorded gap), "Hide panel" button.
             ui.row()
                 .w_fill()
-                .h(36.0)
-                .px(6.0)
-                .gap(2.0)
+                .h(52.0)
+                .px(8.0)
+                .gap(6.0)
                 .items_center()
                 .overflow_hidden()
                 .children(|ui| {
@@ -1521,30 +1531,121 @@ fn right_panel(
                         } else {
                             surface.title().to_string()
                         };
-                        if clickable_row(ui, is_active, |ui| {
-                            ui.text(title).text_sm();
-                        }) {
-                            panel.store.activate_surface(scope, &sid);
-                        }
-                        // Close affordance — small × at the row's end.
-                        let close = ui
+                        // Chip: icon + label; × reveals on hover/active.
+                        let chip = ui
                             .row()
-                            .px(4.0)
-                            .py(2.0)
-                            .rounded(4.0)
-                            .hover(|s| s.bg(theme.accent.alpha(0.12)));
-                        let (_, close_resp) = close.children_with_response(|ui| {
-                            ui.text("×").text_sm().text_color(theme.muted_foreground);
-                        });
-                        if close_resp.hovered() {
+                            .items_center()
+                            .gap(6.0)
+                            .px(8.0)
+                            .py(4.0)
+                            .rounded(6.0)
+                            .border(
+                                1.0,
+                                if is_active {
+                                    theme.border
+                                } else {
+                                    theme.border.alpha(0.0)
+                                },
+                            )
+                            .when(is_active, |r| r.bg(theme.accent))
+                            .when(!is_active, |r| r.hover(|s| s.bg(theme.muted)))
+                            .children_with_response(|ui| {
+                                icon(
+                                    ui,
+                                    surface_icon(surface.kind()),
+                                    14.0,
+                                    theme.muted_foreground,
+                                );
+                                ui.text(title).text_size(13.0).text_color(if is_active {
+                                    theme.foreground
+                                } else {
+                                    theme.muted_foreground
+                                });
+                                if is_active {
+                                    let (_, x) = ui
+                                        .row()
+                                        .w(18.0)
+                                        .h(18.0)
+                                        .items_center()
+                                        .justify_center()
+                                        .rounded(4.0)
+                                        .hover(|s| s.bg(theme.muted))
+                                        .children_with_response(|ui| {
+                                            icon(ui, IconName::Close, 11.0, theme.muted_foreground);
+                                        });
+                                    if x.hovered() {
+                                        ui.set_cursor(CursorIcon::Pointer);
+                                    }
+                                    if x.clicked() {
+                                        panel.store.close_surface(scope, &sid);
+                                    }
+                                }
+                            });
+                        let (_, chip_resp) = chip;
+                        if chip_resp.hovered() {
                             ui.set_cursor(CursorIcon::Pointer);
                         }
-                        if close_resp.clicked() {
-                            panel.store.close_surface(scope, &sid);
+                        if chip_resp.clicked() {
+                            panel.store.activate_surface(scope, &sid);
                         }
                     }
+                    ui.spacer();
+                    // "+" add-surface — canonical opens the surface Menu;
+                    // menu contents are a recorded gap (store ops exist).
+                    let (_, add) = ui
+                        .row()
+                        .w(28.0)
+                        .h(28.0)
+                        .items_center()
+                        .justify_center()
+                        .rounded(6.0)
+                        .hover(|s| s.bg(theme.muted))
+                        .children_with_response(|ui| {
+                            icon(ui, IconName::Plus, 15.0, theme.muted_foreground);
+                        });
+                    if add.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    // "Hide panel" — `setPanelOpen(scope, false)` keeps
+                    // surfaces for reopen.
+                    let (_, hide) = ui
+                        .row()
+                        .w(28.0)
+                        .h(28.0)
+                        .items_center()
+                        .justify_center()
+                        .rounded(6.0)
+                        .hover(|s| s.bg(theme.muted))
+                        .children_with_response(|ui| {
+                            // PanelRightClose has no IconName variant —
+                            // ArrowRight approximates the collapse glyph.
+                            icon(ui, IconName::ArrowRight, 15.0, theme.muted_foreground);
+                        });
+                    if hide.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    if hide.clicked() {
+                        panel.store.set_panel_open(scope, false);
+                    }
                 });
-            ui.column().w_fill().h(1.0).bg(theme.border);
+            ui.column().w_fill().h(1.0).bg(theme.border.alpha(0.6));
+
+            // `PanelEmptyState` — zero surfaces: centered "Open a
+            // surface" launcher. The action rows duplicate the "+" menu
+            // (recorded gap until the menu primitive lands).
+            if state.surfaces.is_empty() {
+                ui.column()
+                    .w_fill()
+                    .h_fill()
+                    .items_center()
+                    .justify_center()
+                    .children(|ui| {
+                        ui.text("Open a surface")
+                            .text_size(13.0)
+                            .text_color(theme.muted_foreground);
+                    });
+                return;
+            }
 
             // Active surface content.
             ui.column()
