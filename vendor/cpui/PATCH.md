@@ -318,3 +318,12 @@ close.origin.x`) instead of a fixed pitch. Verified on macOS real
 hardware: AX frames now report on-screen positions (e.g. `zoom` at
 window + ~(61,18)) and a synthetic CGEvent click on the zoom button
 toggles window zoom.
+
+Twenty-first addition — IME event trace logging (hoxay #938 L1c/L1d
+device verification): the `WindowEvent::Ime` arm logs each variant
+(`enabled`/`disabled`/`preedit`/`commit`, preedit and commit text
+truncated to 24 chars) under the existing `CPUI_TRACE` flag. Real-OS
+IME verification needs winit-level evidence that `WM_IME_*` reached
+the app — the app-side preedit pipeline is already covered by the
+`inject_input` live test, but OS-delivered composition events are a
+distinct layer only observable on real hardware.
