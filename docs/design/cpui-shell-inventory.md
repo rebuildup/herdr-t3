@@ -129,9 +129,20 @@ Remaining diffs are detail-level: Electron header band is taller
 (y24–80 vs CPUI y41–65 → row-height/vertical-position difference),
 sidebar remote content is live-state-dependent (non-deterministic across
 capture times — needs simultaneous capture or local-state scoping for
-pixel proof), plus font/spacing/color polish. L1b NOT ESTABLISHED —
-structure is present; pixel-parity needs deterministic-region verification
-and chrome-detail alignment.
+pixel proof), plus font/spacing/color polish.
+
+Deterministic local parity measured 2026-12-04 (back-to-back
+Electron↔CPUI capture, same `ht3cpui` fixture): **canvas/terminal body
+0.004% pixel diff**, **content area (header+canvas+right-panel) 0.46%**,
+total window 1.04%. The residual is the sidebar, dominated by live
+remote-machine session state that differs between the two legs (the
+Electron dev bridge retains connected remote sessions; fresh CPUI shows
+local-only until selection — both canonical, different connection
+state). Deterministic local shell is pixel-matched; sidebar remote
+pixel-parity is environmentally non-deterministic and verified
+structurally instead. L1b NOT ESTABLISHED — interactive features
+(⋯ menu, rename/prompt, context menus, keep-mounted surfaces, icon
+variants) and detail polish remain.
 
 ## 1. Region inventory — canonical vs CPUI product path
 
