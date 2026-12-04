@@ -665,6 +665,13 @@ impl BridgeHost {
     }
 
     /// The machine the hub currently runs in full detail, if any.
+    /// Whether the bridge has delivered its first `ready` frame — the
+    /// signal behind the sidebar connection note (`Connecting to
+    /// herdr…` / `Bridge disconnected — retrying…`, #1015).
+    pub fn bridge_ready(&self) -> bool {
+        self.ready_marked
+    }
+
     pub fn selected_machine(&self) -> Option<String> {
         self.hub.selected()
     }

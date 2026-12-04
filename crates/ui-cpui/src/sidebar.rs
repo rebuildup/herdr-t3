@@ -510,6 +510,13 @@ fn body(
                 if !searching && total_workspaces == 0 && !snapshots_pending {
                     empty_state(ui, bridge, &machines, tokens);
                 }
+                // Connection note — canonical `WorkspaceSidebar` status
+                // line while the bridge hasn't delivered `ready` (#1015).
+                // Disconnect-after-ready retry surfacing is a recorded
+                // gap (needs hub connection-state, not just ready_marked).
+                if !bridge.bridge_ready() {
+                    center_note(ui, "Connecting to herdr…", tokens);
+                }
                 ui.column()
                     .w_fill()
                     .px(CONTENT_INSET)
