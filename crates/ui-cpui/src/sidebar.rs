@@ -864,6 +864,22 @@ fn workspace_context_menu(
                     let p = serde_json::json!({"focus": true});
                     Some(rpc("workspace.create", p))
                 });
+                // Rename… — opens the shared `RenameDialog`; label from
+                // the workspace's own snapshot info.
+                item(ui, "Rename…", false, {
+                    let ws_label = bridge
+                        .snapshots
+                        .get(&mid)
+                        .and_then(|s| s.workspaces.as_deref())
+                        .and_then(|ws| ws.iter().find(|w| w.workspace_id.as_deref() == Some(wsid.as_str())))
+                        .map(|w| w.label.clone().unwrap_or_default())
+                        .unwrap_or_default();
+                    let rn = bridge.rename.clone();
+                    let (m3, w3, l3) = (mid.clone(), wsid.clone(), ws_label);
+                    Some(Box::new(move || {
+                        *rn.borrow_mut() = Some(("workspace".to_string(), w3, l3, m3));
+                    }))
+                });
                 ui.column().h(9.0).w_fill().justify_center().children(|ui| {
                     ui.column().h(1.0).w_fill().bg(t.border);
                 });
