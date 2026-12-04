@@ -11,6 +11,9 @@
 //! status chrome and reserve the interior for the `TerminalAttach`
 //! mount that lands with the terminal slice of #1006.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use cpui::{CursorIcon, IconName, Key, Ui};
 use protocol_codec::{SessionSnapshot, TabInfo};
 use serde_json::Number;
@@ -663,6 +666,18 @@ impl ShellView {
         if let Some((anchor, tab_id)) = panel.cx.tab_menu.clone() {
             tab_context_menu(ui, bridge, &machine, snapshot, route_workspace.as_deref(), anchor, &tab_id, &mut panel.cx);
         }
+        // Pane context menu — `TerminalHost::ctx_menu` set by a cell's
+        // secondary click; drained with the Focus item's activate. The
+        // `RefCell` borrows are taken into locals first so `host`'s
+        // mutable borrow stays sequential for `host.activate` below.
+        let ctx_menu_state = host.ctx_menu.borrow().clone();
+        if let Some((anchor, pane_id)) = ctx_menu_state {
+            pane_context_menu(ui, bridge, &machine, snapshot, route_workspace.as_deref(), anchor, &pane_id, host.ctx_menu.clone(), host.pending_activate.clone());
+        }
+        let pending_act = host.pending_activate.borrow_mut().take();
+        if let Some((pm, pid)) = pending_act {
+            host.activate(bridge, &pm, &pid);
+        }
         // Sidebar shelf-expansion writes persist through the single
         // storage owner (`LocalStorage` rewrites the whole document).
         for (key, expanded) in self.sidebar_view.take_shelf_writes() {
@@ -1249,6 +1264,117 @@ fn tab_context_menu(
                 item(ui, "Close tab", true, true, {
                     let p = serde_json::json!({"tab_id":tid});
                     Some(rpc("tab.close", p))
+                });
+            });
+    });
+}
+
+/// Pane `ContextMenu` — right-click on a `WorkspaceCanvas` pane cell
+/// (issue #113 parity). Items: Focus, Split right/down, Zoom/Unzoom,
+/// Close pane (destructive). Details… and Copy output… depend on
+/// unported surfaces — recorded gaps. Anchored below the cell,
+/// `align=Start`, light-dismiss overlay.
+fn pane_context_menu(
+    ui: &mut Ui<'_>,
+    bridge: &BridgeHost,
+    machine: &str,
+    snapshot: Option<&SessionSnapshot>,
+    workspace_id: Option<&str>,
+    anchor: cpui::Rect,
+    pane_id: &str,
+    ctx_menu: Rc<RefCell<Option<(cpui::Rect, String)>>>,
+    pending_activate: Rc<RefCell<Option<(String, String)>>>,
+) {
+    let view = derive_workspace(snapshot, workspace_id);
+    let zoomed = view.layout.and_then(|l| l.zoomed) == Some(true);
+    let t = crate::tokens::tokens(ui.theme().is_dark());
+    let m = machine.to_string();
+    let pid = pane_id.to_string();
+
+    let cm = ctx_menu.clone();
+    ui.overlay(cpui::Place::Fill).children(|ui| {
+        let (_, r) = ui.column().w_fill().h_fill().children_with_response(|_| {});
+        if r.clicked() {
+            *cm.borrow_mut() = None;
+        }
+    });
+    ui.overlay(cpui::Place::Anchored {
+        anchor,
+        side: cpui::Side::Bottom,
+        align: cpui::Align::Start,
+    })
+    .children(|ui| {
+        ui.column()
+            .w(200.0)
+            .rounded(8.0)
+            .border(1.0, t.border)
+            .bg(t.popover)
+            .p(4.0)
+            .children(|ui| {
+                let cm2 = ctx_menu.clone();
+                let mut item = |ui: &mut Ui<'_>,
+                                label: &str,
+                                destructive: bool,
+                                on_click: Option<Box<dyn FnOnce()>>| {
+                    let (_, r) = ui
+                        .row()
+                        .min_h(28.0)
+                        .w_fill()
+                        .px(8.0)
+                        .items_center()
+                        .rounded(4.0)
+                        .hover(|s| s.bg(t.muted))
+                        .children_with_response(|ui| {
+                            ui.text(label.to_string())
+                                .text_size(13.0)
+                                .text_color(if destructive { t.destructive } else { t.foreground });
+                        });
+                    if r.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    if r.clicked() {
+                        if let Some(f) = on_click {
+                            f();
+                        }
+                        *cm2.borrow_mut() = None;
+                    }
+                };
+                let rpc = |method: &str, params: serde_json::Value| {
+                    let (m, method, params) = (m.clone(), method.to_string(), params);
+                    Box::new(move || {
+                        let _ = bridge.rpc(&m, &method, params);
+                    }) as Box<dyn FnOnce()>
+                };
+
+                // Focus — deferred activate drained by the shell.
+                item(ui, "Focus", false, {
+                    let (m2, p2) = (m.clone(), pid.clone());
+                    let pa = pending_activate.clone();
+                    Some(Box::new(move || {
+                        *pa.borrow_mut() = Some((m2, p2));
+                    }))
+                });
+                item(ui, "Split right", true, {
+                    let p = serde_json::json!({"direction":"right","target_pane_id":pid,"focus":true});
+                    Some(rpc("pane.split", p))
+                });
+                item(ui, "Split down", true, {
+                    let p = serde_json::json!({"direction":"down","target_pane_id":pid,"focus":true});
+                    Some(rpc("pane.split", p))
+                });
+                ui.column().h(9.0).w_fill().justify_center().children(|ui| {
+                    ui.column().h(1.0).w_fill().bg(t.border);
+                });
+                item(ui, if zoomed { "Unzoom" } else { "Zoom" }, false, {
+                    let p = serde_json::json!({"pane_id":pid});
+                    Some(rpc("pane.zoom", p))
+                });
+                ui.column().h(9.0).w_fill().justify_center().children(|ui| {
+                    ui.column().h(1.0).w_fill().bg(t.border);
+                });
+                item(ui, "Close pane", true, {
+                    let p = serde_json::json!({"pane_id":pid});
+                    Some(rpc("pane.close", p))
                 });
             });
     });
@@ -1892,6 +2018,12 @@ fn pane_frame(
     });
     if response.clicked() {
         host.activate(bridge, machine, &pane_id);
+    }
+    // `ContextMenuTrigger` — right-click opens the pane context menu
+    // anchored at the cell (issue #113 parity). `pane_id` rides along
+    // for the items' RPC dispatch.
+    if response.secondary_clicked() {
+        *host.ctx_menu.borrow_mut() = Some((response.rect(), pane_id.clone()));
     }
 }
 

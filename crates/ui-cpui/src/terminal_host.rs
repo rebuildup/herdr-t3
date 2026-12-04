@@ -39,6 +39,7 @@
 //! token/fallback ramp is the honest equivalent of
 //! `getTerminalSurfaceColors` without sync.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -369,6 +370,15 @@ pub struct TerminalHost {
     /// Host-side focused pane (click-to-focus); `None` = no terminal
     /// owns keys this frame.
     focused: Option<String>,
+    /// Pane context-menu anchor + `pane_id` while open — the
+    /// `WorkspaceCanvas` `ContextMenu` port (issue #113 parity, #1015).
+    /// `Rc<RefCell>` so the cell trigger, dismiss overlay and item
+    /// closures share open-state without `&mut` borrow chains.
+    pub ctx_menu: Rc<RefCell<Option<(cpui::Rect, String)>>>,
+    /// `(machine, pane_id)` a context-menu Focus item asked to activate —
+    /// drained by the shell each frame so `&mut TerminalHost` stays out
+    /// of the `FnOnce` item closures.
+    pub pending_activate: Rc<RefCell<Option<(String, String)>>>,
     /// Set by the app each frame: an overlay (command palette) or a
     /// matched app chord owns the keyboard, so terminal surfaces get
     /// no `feed_input` this frame. Every keystroke lands in
@@ -436,6 +446,8 @@ impl TerminalHost {
             fonts,
             pending_clipboard: Arc::new(Mutex::new(Vec::new())),
             focused: None,
+            ctx_menu: Rc::new(RefCell::new(None)),
+            pending_activate: Rc::new(RefCell::new(None)),
             suppress_input: false,
             dpr: 1.0,
             metrics: None,
