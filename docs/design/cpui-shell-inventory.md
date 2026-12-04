@@ -47,6 +47,45 @@ simplified renderings are not a reference.
   actions. Recorded: no WS `connection` state (in-process → "open"),
   probe ≈ `is_summary`.
 
+- `e20e346d` — §2.6 harness: `scripts/capture-shell-matrix.sh` runs the
+  same-state matrix (fresh `ht3cpui` fixture per scenario → herdr
+  mutations → canonical UI-state spec fanned out to CPUI
+  `hoxay-cpui-ui-state.json` and Electron `localStorage` injection →
+  real-window CPUI capture + headless-Chrome Electron-leg capture).
+  `capture-cpui.sh` gained `CPUI_SCENARIO`/`CPUI_KEEP_FIXTURE`/
+  `CPUI_UI_STATE_JSON`/`CPUI_WINDOW_SIZE`/`CPUI_XDG_STATE_HOME`/
+  `CPUI_APP_BIN`; `capture-electron-state.ts` gained
+  `ELEC_UI_STATE_JSON`/`ELEC_VIEWPORT`/`ELEC_SELECT_WORKSPACE`/
+  `ELEC_CDP_PORT`; `hoxay-cpui` gained `HOXAY_CPUI_WINDOW_SIZE`.
+
+- 2026-12-04 — §2.6 first matrix landed at
+  `docs/design/evidence/shell-matrix/` (9 scenarios × both legs; CPUI
+  leg built from clean worktree `hoxay-1015-matrix` @ `e20e346d`
+  because the main checkout had unrelated in-flight Rust edits —
+  `CPUI_APP_BIN` exists for exactly this). All captures committed as
+  WebP + `manifest.json` per the evidence policy (raw PNGs stay
+  local). Quantitative read (no vision model available — luminance
+  profiles, not eyeball review):
+  - **Geometry parity holds**: sidebar right edge and right-panel
+    left edge land at the same device-px positions on both legs
+    (sidebar ~500–600px, panel opens at ~x1800 with ~540 CSS px
+    width — the §1 width contract).
+  - **Finding — chrome surface luminance divergence**: CPUI sidebar/
+    panel surfaces measure ~3× the Electron leg's mean luminance
+    (≈18 vs ≈6 sidebar, ≈20 vs ≈3.5 panel, sampled column profiles).
+    Suspect theme surface-token mismatch, not layout. Needs a visual
+    pass to name the exact token.
+  - Canvas/terminal pixels verified present and identical in count to
+    the previously verified fixture capture (the "black canvas" was a
+    sampling-region artifact, same correction as below); `split-right`
+    shows terminal content on both legs.
+  - `panel-open` has the largest pairwise pixel delta (mean-abs ≈11)
+    — expected while panel surface contents differ; keep-mounted
+    (`panel-keep`) matches `single` exactly on both legs.
+  - `multi-machine` used a seeded unreachable SSH endpoint in the
+    shared `XDG_STATE_HOME` registry + bridge restart; both legs render
+    the machine folder state.
+
 Still open per §1: §1.1 `SidebarControl` trigger; §1.3 connection
 note + context menus/dialogs/drag + live organize map; §1.4 ⋯ menu
 contents + `ContextCardTrigger` + rename/drag; §1.5 pane context menu;

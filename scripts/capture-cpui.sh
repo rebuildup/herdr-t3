@@ -20,6 +20,7 @@
 #        HERDR_SOCKET (optional: reuse a running isolated session; must
 #        resolve under sessions/<UI_SESSION>/ or the run refuses),
 #        CPUI_SETTLE_MS (default 4000 — frames + first paint),
+#        CPUI_APP_BIN (skip the cargo build; use a prebuilt binary),
 #        UI_BUDGET_RUN / UI_LEASE_FILE (watchdog/lease, same as
 #        ui-electron.sh).
 set -euo pipefail
@@ -77,7 +78,7 @@ cleanup() {
     bun harness/ui/reap-cli.ts --pids-file "$PIDS_FILE" >/dev/null 2>&1 || true
   fi
   [[ -n "$WATCHDOG_PID" ]] && kill "$WATCHDOG_PID" 2>/dev/null || true
-  [[ -z "${CPUI_XDG_STATE_HOME:-}" ]] && rm -rf "$ISO_STATE"
+  if [[ -z "${CPUI_XDG_STATE_HOME:-}" ]]; then rm -rf "$ISO_STATE"; fi
 }
 trap cleanup EXIT
 fail() {
@@ -147,10 +148,18 @@ echo "seeded session $SESSION: $id_a/$pane_a + $id_b/$pane_b (scrollback ready)"
 fi
 
 # --- build + launch the real CPUI window --------------------------------
-./scripts/ghostty-vt/ensure-native.sh >/dev/null
-cargo build -p ui-cpui --bin hoxay-cpui --quiet || fail "cargo build -p ui-cpui --bin hoxay-cpui failed"
-APP_BIN="$REPO_ROOT/target/debug/hoxay-cpui"
-[[ -x "$APP_BIN" ]] || fail "hoxay-cpui not built: $APP_BIN"
+# CPUI_APP_BIN overrides the build entirely — the matrix driver points
+# at a binary built from a clean worktree while the main checkout has
+# unrelated in-flight Rust edits.
+if [[ -n "${CPUI_APP_BIN:-}" ]]; then
+  APP_BIN="$CPUI_APP_BIN"
+  [[ -x "$APP_BIN" ]] || fail "CPUI_APP_BIN not executable: $APP_BIN"
+else
+  ./scripts/ghostty-vt/ensure-native.sh >/dev/null
+  cargo build -p ui-cpui --bin hoxay-cpui --quiet || fail "cargo build -p ui-cpui --bin hoxay-cpui failed"
+  APP_BIN="$REPO_ROOT/target/debug/hoxay-cpui"
+  [[ -x "$APP_BIN" ]] || fail "hoxay-cpui not built: $APP_BIN"
+fi
 
 # Optional persisted UI state (sidebar open flag, right-panel scope
 # map, …) seeded before launch — the CPUI analogue of the Electron

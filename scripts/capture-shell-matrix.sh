@@ -22,7 +22,10 @@
 #   default: all scenarios below
 #   env: UI_SESSION (default ht3cpui), OUT (default
 #        docs/design/evidence/shell-matrix), UI_BUDGET_RUN,
-#        UI_LEASE_FILE (watchdog/lease passthrough to capture-cpui.sh).
+#        UI_LEASE_FILE (watchdog/lease passthrough to capture-cpui.sh),
+#        CPUI_APP_BIN (prebuilt hoxay-cpui binary — the CPUI leg skips
+#        its cargo build; used when the main checkout has unrelated
+#        in-flight Rust edits).
 set -euo pipefail
 REPO_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
@@ -202,7 +205,7 @@ mutate_single()   { :; }
 mutate_sidebar_closed() { :; }
 mutate_panel_open() { :; }
 mutate_panel_keep() { :; }
-mutate_split() {
+mutate_split_right() {
   local out new_pane
   out=$(herdr --session "$SESSION" pane split "$PANE_A" --direction right --ratio 0.5)
   new_pane=$(python3 -c "import json,sys; d=json.load(sys.stdin); r=d.get('result',d); print((r.get('pane') or r.get('new_pane') or {}).get('pane_id',''))" <<<"$out")
@@ -261,7 +264,7 @@ print(json.dumps({"herdr-t3:right-panel:v1": by_scope}))
 PY
 )
 }
-spec_split()      { SPEC_SET='{}'; }
+spec_split_right()      { SPEC_SET='{}'; }
 spec_zoomed()     { SPEC_SET='{}'; }
 spec_overflow()   { SPEC_SET='{}'; }
 spec_narrow()     { SPEC_SET='{}'; }
@@ -291,6 +294,8 @@ run_leg() { # $1 = scenario name (dashes ok), $2 = underscored fn suffix
   HERDR_T3_CDP_PROFILE="$ELECTRON_PROFILE" \
   ELEC_SELECT_WORKSPACE="$SC_SELECT_WS" \
   UI_SESSION="$SESSION" \
+  HERDR_SOCKET="$SOCK" \
+  HERDR_VERIFY_SESSION="$SESSION" \
     bun scripts/capture-electron-state.ts "$OUT/$sc/electron.png" "$VITE_BASE" \
     || fail "electron leg failed: $sc"
 }
