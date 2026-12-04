@@ -549,18 +549,25 @@ fn body(
                 }
                 // Connection note — canonical `WorkspaceSidebar` status
                 // line (`px-2 py-2 text-center text-2xs
-                // text-sidebar-muted-foreground`) while the bridge
-                // hasn't delivered `ready` (#1015). Disconnect-after-
-                // ready retry surfacing is a recorded gap (needs hub
-                // connection-state, not just ready_marked).
-                if !bridge.bridge_ready() {
+                // text-sidebar-muted-foreground`) whenever
+                // `bridge.connection !== "open"`: "Connecting…" while
+                // connecting, "Bridge disconnected — retrying…" once a
+                // previously-live link drops (#1015). `bridge_connection`
+                // maps the local machine's `machine_status` onto the
+                // canonical tri-state.
+                let connection_note = match bridge.bridge_connection() {
+                    "open" => None,
+                    "connecting" => Some("Connecting to herdr…"),
+                    _ => Some("Bridge disconnected — retrying…"),
+                };
+                if let Some(note) = connection_note {
                     ui.row()
                         .w_fill()
                         .px(8.0)
                         .py(8.0)
                         .justify_center()
                         .children(|ui| {
-                            ui.text("Connecting to herdr…".to_string())
+                            ui.text(note.to_string())
                                 .text_size(11.0)
                                 .text_color(tokens.sidebar_muted_foreground);
                         });
