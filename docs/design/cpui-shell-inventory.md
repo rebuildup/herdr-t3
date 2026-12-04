@@ -217,13 +217,12 @@ simplified renderings are not a reference.
     it plain). Residual nit: the agent check uses
     `agent.is_some()` where canonical `focusedPane?.agent` is a
     truthiness test — an empty-string agent still picks "Prompt
-    agent…" (edge case, recorded). Pane-scoped target resolution for
-    the panel "+" menu / panel scope still prefers
-    `derive_workspace().focused_pane` → `snapshot.focused_pane_id`,
-    while canonical prefers `snapshot.panes.find(layout.focused_pane_id)`
-    across all panes before `view.focusedPane` — divergent only when
-    `layout.focused_pane_id` names a pane outside `tab_panes`
-    (transient layout lag); recorded as an open parity edge.
+    agent…" (edge case, recorded). Pane-scoped target resolution is
+    now canonical: `panel_focused_pane` (state-projections) ports
+    `RightPanel.tsx` `focusedPane` — `snapshot.panes.find(
+    layout.focused_pane_id)` across all panes, then `view.focusedPane`,
+    no `snapshot.focused_pane_id` fallback — and feeds the panel "+"
+    menu, the panel surface scope and the ⋯ pane-actions menu.
 
 Still open per §1: §1.3 connection
 note + context menus/dialogs/drag + live organize map; §1.4
