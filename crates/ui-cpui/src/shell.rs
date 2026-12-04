@@ -24,7 +24,7 @@ use crate::bridge_host::{BridgeHost, WT_ID_PREFIX};
 use crate::components::notice_toasts::toast_entry_for_notice;
 use crate::components::toast::{now_ms, ToastAutoDismiss, ToastEntry, ToastManager};
 use crate::mount::MountCx;
-use crate::right_panel::{scope_key, RightPanelStore};
+use crate::right_panel::{scope_key, RightPanelStore, RightPanelSurface};
 use crate::router::{Router, ShellRoute};
 use crate::surface_data::SurfaceDataHost;
 use crate::terminal_host::TerminalHost;
@@ -508,8 +508,11 @@ impl ShellView {
         {
             let dialog_open = bridge.rename.borrow().is_some()
                 || bridge.message.borrow().is_some()
+                || bridge.copy_pane.borrow().is_some()
+                || bridge.copy_session.borrow().is_some()
                 || self.panel.cx.pane_menu.borrow().is_some()
-                || self.panel.cx.tab_menu.is_some();
+                || self.panel.cx.tab_menu.is_some()
+                || self.panel.cx.panel_add_menu.borrow().is_some();
             if ui.shortcut_pressed(cpui::Shortcut::command('b')) && !dialog_open {
                 *self.sidebar_toggle_pending.borrow_mut() = true;
             }
@@ -525,9 +528,21 @@ impl ShellView {
         // `initSessions` lifecycle — machine-list prune + online
         // transitions (sessions.ts), once per frame beside the pump.
         self.panel.data.sessions_sync_machines(bridge, now);
-        let (wt_results, link_results): (Vec<_>, Vec<_>) = passthrough
+        let (wt_results, rest): (Vec<_>, Vec<_>) = passthrough
             .into_iter()
             .partition(|f| f.id.starts_with(WT_ID_PREFIX));
+        // `cpc-` frames belong to the PaneCopyDialog load; the rest
+        // (`lnk-` pane links, `ui-` fire-and-forget) route to the
+        // terminal host's `frame` pass below.
+        let (cpc_results, link_results): (Vec<_>, Vec<_>) = rest
+            .into_iter()
+            .partition(|f| f.id.starts_with(crate::pane_copy::CPC_ID_PREFIX));
+        for frame in cpc_results {
+            let mut guard = bridge.copy_session.borrow_mut();
+            if let Some(session) = guard.as_mut() {
+                crate::pane_copy::handle_frame(session, &frame, bridge);
+            }
+        }
         self.worktrees.handle_results(&wt_results);
         self.worktrees.sync(bridge, &bridge.snapshots);
         let snapshot = bridge.snapshots.get(&machine);
@@ -685,6 +700,29 @@ impl ShellView {
         if let Some((anchor, tab_id)) = panel.cx.tab_menu.clone() {
             tab_context_menu(ui, bridge, &machine, snapshot, route_workspace.as_deref(), anchor, &tab_id, &mut panel.cx);
         }
+        // Right-panel "+" add-surface menu — anchored below the trigger
+        // inside the panel tab bar.
+        let panel_add_anchor = panel.cx.panel_add_menu.borrow().clone();
+        if let Some(anchor) = panel_add_anchor {
+            let focused = derive_workspace(snapshot, route_workspace.as_deref())
+                .focused_pane
+                .and_then(|p| p.pane_id.clone())
+                .or_else(|| snapshot.and_then(|s| s.focused_pane_id.clone()));
+            panel_add_menu(
+                ui,
+                panel,
+                &scope,
+                focused.as_deref(),
+                anchor,
+            );
+        }
+        // Pending surface opens recorded by menu items (⋯ surface list,
+        // Details…, pane context menu) drain into the scope's store —
+        // the menus render without `&mut` store access.
+        let pending_surface = bridge.open_surface.borrow_mut().take();
+        if let Some(surface) = pending_surface {
+            panel.store.open_surface(&scope, surface);
+        }
         // Pane context menu — `TerminalHost::ctx_menu` set by a cell's
         // secondary click; drained with the Focus item's activate. The
         // `RefCell` borrows are taken into locals first so `host`'s
@@ -708,6 +746,42 @@ impl ShellView {
         let message_target = bridge.message.borrow().clone();
         if let Some((pane_id, is_agent, agent, machine)) = message_target {
             pane_message_dialog(ui, bridge, &pane_id, is_agent, &agent, &machine);
+        }
+        // PaneCopyDialog — `bridge.copy_pane` request (context-menu
+        // "Copy output…") drains into a live session: bounded transcript
+        // paging + scrollback capture + deferred agent.read, advanced
+        // by the `cpc-` passthrough frames above.
+        let copy_target = bridge.copy_pane.borrow_mut().take();
+        if let Some((cm, pid)) = copy_target {
+            let is_agent = snapshot
+                .and_then(|s| s.panes.as_ref())
+                .and_then(|panes| {
+                    panes
+                        .iter()
+                        .find(|p| p.pane_id.as_deref() == Some(pid.as_str()))
+                })
+                .and_then(|p| p.agent.clone())
+                .map(|a| !a.is_empty())
+                .unwrap_or(false);
+            let (start, end) =
+                crate::pane_copy::patterns_from_storage(panel.store.storage());
+            let session =
+                crate::pane_copy::open(bridge, host, &cm, &pid, is_agent, start, end);
+            *bridge.copy_session.borrow_mut() = Some(session);
+        }
+        // `persistPatterns` — pattern edits write through once per
+        // change, like the TS `setTerminalSettings` on every keystroke.
+        {
+            let mut guard = bridge.copy_session.borrow_mut();
+            if let Some(session) = guard.as_mut() {
+                crate::pane_copy::persist_patterns(
+                    panel.store.storage_mut(),
+                    &mut session.dialog,
+                );
+            }
+        }
+        if bridge.copy_session.borrow().is_some() {
+            crate::pane_copy::render_overlay(ui, &bridge.copy_session);
         }
         // `SidebarControl` — floating ghost PanelLeft trigger at the
         // top-left (traffic-light inset), toggles the sidebar column.
@@ -823,6 +897,7 @@ fn icon(ui: &mut Ui<'_>, name: IconName, size: f32, color: cpui::Color) {
 fn surface_icon(kind: &str) -> IconName {
     match kind {
         "git" => IconName::GitBranch,
+        "agent-details" => IconName::Info,
         "projects" => IconName::Package,
         "scripts" => IconName::Wrench,
         "checkpoints" => IconName::History,
@@ -837,8 +912,106 @@ fn surface_icon(kind: &str) -> IconName {
         "textgen" => IconName::Sparkle,
         "secrets" => IconName::ShieldCheck,
         "machines" => IconName::Server,
+        "mcp" => IconName::Modules,
         _ => IconName::Info,
     }
+}
+
+/// `surfaceTitle` in `RightPanel.tsx` — pane-scoped surfaces
+/// (`git`, `agent-details`) suffix the pane's `paneTitle`, falling
+/// back to the raw pane id when the pane is not in the snapshot.
+fn surface_tab_title(
+    surface: &RightPanelSurface,
+    snapshot: Option<&SessionSnapshot>,
+) -> String {
+    let title = surface.title();
+    if !matches!(surface.kind(), "git" | "agent-details") {
+        return title.to_string();
+    }
+    let pane_label = surface
+        .pane_id()
+        .map(|pid| {
+            snapshot
+                .and_then(|s| s.panes.as_ref())
+                .and_then(|panes| panes.iter().find(|p| p.pane_id.as_deref() == Some(pid)))
+                .map(|p| pane_title(p))
+                .unwrap_or_else(|| pid.to_string())
+        })
+        .unwrap_or_default();
+    format!("{title} · {pane_label}")
+}
+
+/// One `AddAction` — a `PanelEmptyState`/`MenuItem` row: label, icon,
+/// disabled state and the surface `run` opens (`None` when disabled).
+struct SurfaceAction {
+    label: &'static str,
+    icon: IconName,
+    enabled: bool,
+    surface: Option<RightPanelSurface>,
+}
+
+/// `allActions` in `RightPanel.tsx` — the "+" add menu and the
+/// `PanelEmptyState` launcher share this list, in canonical order.
+/// `Source Control`/`Agent details` are pane-scoped and disable
+/// without a focused pane; `Checkpoints` carries the focused pane id.
+fn panel_add_actions(focused_pane: Option<&str>) -> Vec<SurfaceAction> {
+    let pane = focused_pane.map(str::to_string);
+    let mut actions = vec![
+        SurfaceAction {
+            label: "Source Control",
+            icon: surface_icon("git"),
+            enabled: pane.is_some(),
+            surface: pane.as_deref().map(RightPanelSurface::git),
+        },
+        SurfaceAction {
+            label: "Agent details",
+            icon: surface_icon("agent-details"),
+            enabled: pane.is_some(),
+            surface: pane.as_deref().map(RightPanelSurface::agent_details),
+        },
+    ];
+    // Canonical order: Projects, Project Scripts, Checkpoints, then
+    // the remaining workspace surfaces.
+    for kind in ["projects", "scripts"] {
+        if let Some(surface) = RightPanelSurface::for_kind(kind) {
+            actions.push(SurfaceAction {
+                label: surface.title(),
+                icon: surface_icon(kind),
+                enabled: true,
+                surface: Some(surface),
+            });
+        }
+    }
+    actions.push(SurfaceAction {
+        label: "Checkpoints",
+        icon: surface_icon("checkpoints"),
+        enabled: true,
+        surface: Some(RightPanelSurface::checkpoints(pane.as_deref())),
+    });
+    for kind in [
+        "worktrees",
+        "automations",
+        "conversations",
+        "usage",
+        "artifacts",
+        "handoffs",
+        "sessions",
+        "controls",
+        "textgen",
+        "secrets",
+        "machines",
+        "mcp",
+    ] {
+        if let Some(surface) = RightPanelSurface::for_kind(kind) {
+            actions.push(SurfaceAction {
+                label: surface.title(),
+                icon: surface_icon(kind),
+                enabled: true,
+                surface: Some(surface),
+            });
+        }
+    }
+    actions
 }
 
 /* ------------------------------ main canvas --------------------------- */
@@ -903,7 +1076,17 @@ fn content_region(
         // shows the "Open a surface" launcher (RightPanelEmptyState).
         if state.is_open {
             panel_resize_handle(ui, panel, panel_max_w);
-            right_panel(ui, panel, bridge, machine, scope, dark, router);
+            right_panel(
+                ui,
+                panel,
+                bridge,
+                machine,
+                snapshot,
+                workspace_id,
+                scope,
+                dark,
+                router,
+            );
         }
     });
 }
@@ -1177,28 +1360,46 @@ fn pane_actions_menu(
             .bg(t.popover)
             .p(4.0)
             .children(|ui| {
-                let fid = focused.clone().unwrap_or_default();
-                let mut rpc_item = |ui: &mut Ui<'_>, label: &str, enabled: bool, method: &str, params: serde_json::Value| {
-                    let (m, method, params) = (m.clone(), method.to_string(), params);
+                let menu_state = cx.pane_menu.clone();
+                // Canonical `DropdownMenuItem` row: 14px muted icon +
+                // 13px label, `min-h-7 px-2`, hover `bg-accent`.
+                let item = |ui: &mut Ui<'_>,
+                                icon_name: IconName,
+                                label: &str,
+                                enabled: bool,
+                                destructive: bool,
+                                on_click: Option<Box<dyn FnOnce()>>| {
                     let (_, r) = ui
                         .row()
                         .min_h(28.0)
                         .w_fill()
                         .px(8.0)
+                        .gap(8.0)
                         .items_center()
                         .rounded(4.0)
                         .when(enabled, |x| x.hover(|s| s.bg(t.muted)))
                         .when(!enabled, |x| x.opacity(0.5))
                         .children_with_response(|ui| {
-                            ui.text(label.to_string()).text_size(13.0).text_color(t.foreground);
+                            icon(ui, icon_name, 14.0, t.muted_foreground);
+                            ui.text(label.to_string())
+                                .text_size(13.0)
+                                .text_color(if destructive { t.destructive } else { t.foreground });
                         });
                     if enabled && r.hovered() {
                         ui.set_cursor(CursorIcon::Pointer);
                     }
                     if enabled && r.clicked() {
-                        let _ = bridge.rpc(&m, &method, params);
-                        *cx.pane_menu.borrow_mut() = None;
+                        if let Some(f) = on_click {
+                            f();
+                        }
+                        *menu_state.borrow_mut() = None;
                     }
+                };
+                let rpc = |method: &str, params: serde_json::Value| {
+                    let (m, method, params) = (m.clone(), method.to_string(), params);
+                    Box::new(move || {
+                        let _ = bridge.rpc(&m, &method, params);
+                    }) as Box<dyn FnOnce()>
                 };
                 let sep = |ui: &mut Ui<'_>| {
                     ui.column().h(9.0).w_fill().justify_center().children(|ui| {
@@ -1206,84 +1407,105 @@ fn pane_actions_menu(
                     });
                 };
                 // Rename… items open the shared `RenameDialog` via
-                // `bridge.rename` (not an RPC) — same row chrome as
-                // `rpc_item`, different activation.
-                let rename_item = |ui: &mut Ui<'_>, label: &str, enabled: bool, kind: &str, id: String, item_label: String| {
+                // `bridge.rename` (not an RPC).
+                let rename = |kind: &str, id: String, label: String| {
                     let rn = bridge.rename.clone();
                     let (kind, id, mm) = (kind.to_string(), id, m.clone());
-                    let (_, r) = ui
-                        .row()
-                        .min_h(28.0)
-                        .w_fill()
-                        .px(8.0)
-                        .items_center()
-                        .rounded(4.0)
-                        .when(enabled, |x| x.hover(|s| s.bg(t.muted)))
-                        .when(!enabled, |x| x.opacity(0.5))
-                        .children_with_response(|ui| {
-                            ui.text(label.to_string()).text_size(13.0).text_color(t.foreground);
-                        });
-                    if enabled && r.hovered() {
-                        ui.set_cursor(CursorIcon::Pointer);
-                    }
-                    if enabled && r.clicked() {
-                        *rn.borrow_mut() = Some((kind, id, item_label, mm));
-                        *cx.pane_menu.borrow_mut() = None;
-                    }
+                    Box::new(move || {
+                        *rn.borrow_mut() = Some((kind, id, label, mm));
+                    }) as Box<dyn FnOnce()>
+                };
+                // `openPanelSurface` — the surface rides
+                // `bridge.open_surface` to the shell's store drain.
+                let open_surface = |surface: RightPanelSurface| {
+                    let ch = bridge.open_surface.clone();
+                    Box::new(move || {
+                        *ch.borrow_mut() = Some(surface);
+                    }) as Box<dyn FnOnce()>
                 };
 
-                rpc_item(ui, "Split right", focused.is_some(), "pane.split",
-                    serde_json::json!({"direction":"right","target_pane_id":fid,"focus":true}));
-                rpc_item(ui, "Split down", focused.is_some(), "pane.split",
-                    serde_json::json!({"direction":"down","target_pane_id":fid,"focus":true}));
+                let fid = focused.clone().unwrap_or_default();
+                // Canonical ⋯ order (WorkspaceHeader.tsx): pane ops,
+                // rename/message/details, then the docked surfaces,
+                // then Close tab.
+                item(ui, IconName::Compare, "Split right", focused.is_some(), false,
+                    Some(rpc("pane.split", serde_json::json!({"direction":"right","target_pane_id":fid,"focus":true}))));
+                item(ui, IconName::SingleColumn, "Split down", focused.is_some(), false,
+                    Some(rpc("pane.split", serde_json::json!({"direction":"down","target_pane_id":fid,"focus":true}))));
                 sep(ui);
-                rpc_item(ui, "Swap pane", focused.is_some() && pane_count >= 2, "pane.swap",
-                    serde_json::json!({"pane_id":fid,"direction":"right"}));
-                rpc_item(ui, "Focus next pane", pane_count >= 2, "pane.focus_direction",
-                    serde_json::json!({"pane_id":fid,"direction":"right"}));
-                rpc_item(ui, "Close pane", focused.is_some(), "pane.close",
-                    serde_json::json!({"pane_id":fid}));
+                item(ui, IconName::ArrowLeftRight, "Swap pane", focused.is_some() && pane_count >= 2, false,
+                    Some(rpc("pane.swap", serde_json::json!({"pane_id":fid,"direction":"right"}))));
+                item(ui, IconName::Locate, "Focus next pane", pane_count >= 2, false,
+                    Some(rpc("pane.focus_direction", serde_json::json!({"pane_id":fid,"direction":"right"}))));
+                item(ui, IconName::Close, "Close pane", focused.is_some(), true,
+                    Some(rpc("pane.close", serde_json::json!({"pane_id":fid}))));
                 sep(ui);
-                rpc_item(ui, if zoomed { "Unzoom" } else { "Zoom" }, focused.is_some(), "pane.zoom",
-                    serde_json::json!({"pane_id":fid}));
+                item(ui, if zoomed { IconName::WindowRestore } else { IconName::WindowMaximize },
+                    if zoomed { "Unzoom" } else { "Zoom" }, focused.is_some(), false,
+                    Some(rpc("pane.zoom", serde_json::json!({"pane_id":fid}))));
                 // Rename tab/pane — canonical `WorkspaceHeader` ⋯ items;
                 // open the shared `RenameDialog` via `bridge.rename`.
                 let tab_target = view.active_tab.and_then(|t| {
                     t.tab_id.clone().map(|id| (id, t.label.clone().unwrap_or_default()))
                 });
-                if let Some((tid2, tlab)) = tab_target {
-                    rename_item(ui, "Rename tab", true, "tab", tid2, tlab);
+                if let Some((tid2, tlab)) = tab_target.clone() {
+                    item(ui, IconName::PenTool, "Rename tab", true, false,
+                        Some(rename("tab", tid2, tlab)));
                 }
                 if let Some(p) = view.focused_pane {
                     if let Some(pid2) = p.pane_id.clone() {
-                        rename_item(ui, "Rename pane", true, "pane", pid2.clone(), pane_title(p));
+                        item(ui, IconName::PenTool, "Rename pane", true, false,
+                            Some(rename("pane", pid2.clone(), pane_title(p))));
                         // Prompt agent…/Send text to pane… — opens the
                         // shared `PaneMessageDialog` via `bridge.message`.
                         let is_agent = p.agent.is_some();
                         let agent_name = p.agent.clone().unwrap_or_default();
                         let msg = bridge.message.clone();
-                        let (pid3, mm) = (pid2, m.clone());
-                        let (_, r) = ui
-                            .row()
-                            .min_h(28.0)
-                            .w_fill()
-                            .px(8.0)
-                            .items_center()
-                            .rounded(4.0)
-                            .hover(|s| s.bg(t.muted))
-                            .children_with_response(|ui| {
-                                ui.text(if is_agent { "Prompt agent…" } else { "Send text to pane…" })
-                                    .text_size(13.0)
-                                    .text_color(t.foreground);
-                            });
-                        if r.hovered() {
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
-                        if r.clicked() {
-                            *msg.borrow_mut() = Some((pid3, is_agent, agent_name, mm));
-                            *cx.pane_menu.borrow_mut() = None;
-                        }
+                        let (pid3, mm) = (pid2.clone(), m.clone());
+                        item(ui, IconName::MessageSquare,
+                            if is_agent { "Prompt agent…" } else { "Send text to pane…" },
+                            true, false,
+                            Some(Box::new(move || {
+                                *msg.borrow_mut() = Some((pid3, is_agent, agent_name, mm));
+                            })));
+                        // Details… — docks `agent-details:{pane}` in the
+                        // right panel (issue #922).
+                        item(ui, IconName::Info, "Details…", true, false,
+                            Some(open_surface(RightPanelSurface::agent_details(&pid2))));
                     }
+                }
+                sep(ui);
+                // Docked surfaces — canonical ⋯ order (note it differs
+                // from the "+" menu: scripts/worktrees/projects swap,
+                // checkpoints follows projects).
+                for (kind, surface, enabled) in [
+                    ("git", focused.as_deref().map(RightPanelSurface::git), focused.is_some()),
+                    ("scripts", RightPanelSurface::for_kind("scripts"), true),
+                    ("worktrees", RightPanelSurface::for_kind("worktrees"), true),
+                    ("projects", RightPanelSurface::for_kind("projects"), true),
+                    ("checkpoints", Some(RightPanelSurface::checkpoints(focused.as_deref())), true),
+                    ("automations", RightPanelSurface::for_kind("automations"), true),
+                    ("conversations", RightPanelSurface::for_kind("conversations"), true),
+                    ("usage", RightPanelSurface::for_kind("usage"), true),
+                    ("artifacts", RightPanelSurface::for_kind("artifacts"), true),
+                    ("handoffs", RightPanelSurface::for_kind("handoffs"), true),
+                    ("sessions", RightPanelSurface::for_kind("sessions"), true),
+                    ("controls", RightPanelSurface::for_kind("controls"), true),
+                    ("textgen", RightPanelSurface::for_kind("textgen"), true),
+                    ("secrets", RightPanelSurface::for_kind("secrets"), true),
+                    ("machines", RightPanelSurface::for_kind("machines"), true),
+                    ("mcp", RightPanelSurface::for_kind("mcp"), true),
+                ] {
+                    if let Some(surface) = surface {
+                        item(ui, surface_icon(kind), surface.title(), enabled, false,
+                            Some(open_surface(surface)));
+                    }
+                }
+                // Close tab — canonical last item directly after MCP
+                // (no separator upstream), `tab.close` RPC.
+                if let Some((tid3, _)) = tab_target {
+                    item(ui, IconName::Close, "Close tab", true, false,
+                        Some(rpc("tab.close", serde_json::json!({"tab_id":tid3}))));
                 }
             });
     });
@@ -1460,7 +1682,7 @@ fn pane_context_menu(
             .p(4.0)
             .children(|ui| {
                 let cm2 = ctx_menu.clone();
-                let mut item = |ui: &mut Ui<'_>,
+                let item = |ui: &mut Ui<'_>,
                                 label: &str,
                                 destructive: bool,
                                 on_click: Option<Box<dyn FnOnce()>>| {
@@ -1517,19 +1739,24 @@ fn pane_context_menu(
                     let p = serde_json::json!({"pane_id":pid});
                     Some(rpc("pane.zoom", p))
                 });
-                // Rename… — opens the shared `RenameDialog`; label via
-                // `pane_title` on the matching `PaneInfo`.
-                item(ui, "Rename…", false, {
-                    let pane_label = view
-                        .tab_panes
-                        .iter()
-                        .find(|p| p.pane_id.as_deref() == Some(pid.as_str()))
-                        .map(|p| pane_title(p))
-                        .unwrap_or_default();
-                    let rn = bridge.rename.clone();
-                    let (m3, p3, l3) = (m.clone(), pid.clone(), pane_label);
+                // Details… — opens the docked `agent-details` surface in
+                // the right panel (issue #922), not a dialog. The open
+                // is recorded on `bridge.open_surface` and drained by
+                // the shell into the scope's `RightPanelStore`.
+                item(ui, "Details…", false, {
+                    let surf = bridge.open_surface.clone();
+                    let p2 = pid.clone();
                     Some(Box::new(move || {
-                        *rn.borrow_mut() = Some(("pane".to_string(), p3, l3, m3));
+                        *surf.borrow_mut() = Some(RightPanelSurface::agent_details(&p2));
+                    }))
+                });
+                // Copy output… — opens `PaneCopyDialog` (range-candidate
+                // copy of the pane's transcript/scrollback).
+                item(ui, "Copy output…", false, {
+                    let cp = bridge.copy_pane.clone();
+                    let (m2, p2) = (m.clone(), pid.clone());
+                    Some(Box::new(move || {
+                        *cp.borrow_mut() = Some((m2, p2));
                     }))
                 });
                 ui.column().h(9.0).w_fill().justify_center().children(|ui| {
@@ -2526,16 +2753,22 @@ fn panel_resize_handle(ui: &mut Ui<'_>, panel: &mut PanelState, max_w: f32) {
     }
 }
 
-/// Docked right panel — the Electron `RightPanel` column: surface tabs
-/// (activate/close per tab) over the active surface's content. Only
-/// surfaces with a wired data path render real content; the rest show
-/// an honest pending state until their `SurfaceDataHost` slice lands —
+/// Docked right panel — the Electron `RightPanel` column: the 52px
+/// chip tab bar (surface icon + title, active accent/ring, close ×,
+/// "+" add menu, "Hide panel") over the surface host. Canonical keeps
+/// every open surface mounted (hidden when inactive) so scroll and
+/// selection survive tab switches; the CPUI mount state lives in
+/// `MountCx` and persists the same way, and each wired surface's data
+/// pump keeps running while hidden — only the active surface paints.
+/// Surfaces without a wired data path show an honest pending state —
 /// never fixture data.
 fn right_panel(
     ui: &mut Ui<'_>,
     panel: &mut PanelState,
     bridge: &BridgeHost,
     machine: &str,
+    snapshot: Option<&SessionSnapshot>,
+    workspace_id: Option<&str>,
     scope: &str,
     dark: bool,
     router: &mut Router,
@@ -2557,6 +2790,13 @@ fn right_panel(
         .iter()
         .find(|s| Some(s.id().to_string()) == active_id)
         .cloned();
+    // `focusedPane` — the pane scope for `git`/`agent-details`/
+    // `checkpoints` add actions (canonical `RightPanel` resolves it
+    // from the layout's focused pane, falling back to the view model).
+    let focused_pane_id = derive_workspace(snapshot, workspace_id)
+        .focused_pane
+        .and_then(|p| p.pane_id.clone())
+        .or_else(|| snapshot.and_then(|s| s.focused_pane_id.clone()));
 
     ui.column()
         .w(panel.panel_width)
@@ -2566,7 +2806,9 @@ fn right_panel(
             // Tab bar — canonical 52px row (`--workspace-topbar-height`,
             // border-b border-border/60): scrollable chip tabs (surface
             // icon + title, active accent+ring, hover ×), "+" add
-            // (menu contents recorded gap), "Hide panel" button.
+            // `Menu`, "Hide panel" button. On Electron the inline panel
+            // owns the desktop titlebar (`ownsDesktopTitleBar`) — the
+            // CPUI window's drag regions mark the same strip.
             ui.row()
                 .w_fill()
                 .h(52.0)
@@ -2574,15 +2816,12 @@ fn right_panel(
                 .gap(6.0)
                 .items_center()
                 .overflow_hidden()
+                .window_drag()
                 .children(|ui| {
                     for surface in &state.surfaces {
                         let sid = surface.id().to_string();
                         let is_active = active_id.as_deref() == Some(sid.as_str());
-                        let title = if surface.kind() == "git" {
-                            format!("{} · pane", surface.title())
-                        } else {
-                            surface.title().to_string()
-                        };
+                        let title = surface_tab_title(surface, snapshot);
                         // Chip: icon + label; × reveals on hover/active.
                         let chip = ui
                             .row()
@@ -2642,8 +2881,10 @@ fn right_panel(
                         }
                     }
                     ui.spacer();
-                    // "+" add-surface — canonical opens the surface Menu;
-                    // menu contents are a recorded gap (store ops exist).
+                    // "+" add-surface — canonical `Menu`/`MenuPopup
+                    // align="start"` listing every `AddAction`; the
+                    // popup renders as an overlay anchored to this
+                    // button's rect (`MountCx::panel_add_menu`).
                     let (_, add) = ui
                         .row()
                         .w(28.0)
@@ -2657,6 +2898,14 @@ fn right_panel(
                         });
                     if add.hovered() {
                         ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    if add.clicked() {
+                        let mut pm = panel.cx.panel_add_menu.borrow_mut();
+                        *pm = if pm.is_some() {
+                            None
+                        } else {
+                            Some(add.rect())
+                        };
                     }
                     // "Hide panel" — `setPanelOpen(scope, false)` keeps
                     // surfaces for reopen.
@@ -2683,20 +2932,23 @@ fn right_panel(
             ui.column().w_fill().h(1.0).bg(theme.border.alpha(0.6));
 
             // `PanelEmptyState` — zero surfaces: centered "Open a
-            // surface" launcher. The action rows duplicate the "+" menu
-            // (recorded gap until the menu primitive lands).
+            // surface" launcher listing the same `AddAction`s as the
+            // "+" menu (T3 `RightPanelEmptyState`).
             if state.surfaces.is_empty() {
-                ui.column()
-                    .w_fill()
-                    .h_fill()
-                    .items_center()
-                    .justify_center()
-                    .children(|ui| {
-                        ui.text("Open a surface")
-                            .text_size(13.0)
-                            .text_color(theme.muted_foreground);
-                    });
+                panel_empty_state(ui, panel, scope, focused_pane_id.as_deref());
                 return;
+            }
+
+            // Keep-mounted semantics: every open surface's data pump
+            // stays live while hidden (canonical keeps all surfaces
+            // mounted); only the active surface paints below.
+            let pump_now = panel.now_ms();
+            for surface in &state.surfaces {
+                match surface.kind() {
+                    "machines" => panel.data.ensure_machines(bridge, machine, pump_now),
+                    "sessions" => panel.data.ensure_sessions(bridge, machine, pump_now),
+                    _ => {}
+                }
             }
 
             // Active surface content.
@@ -2746,6 +2998,147 @@ fn right_panel(
             panel.data.machines_action(bridge, machine, &event, now);
         }
     }
+}
+
+/// Shared `AddAction` row chrome — the `PanelEmptyState` launcher row
+/// and the "+" `MenuItem` differ only in metrics (`h-8 px-2.5 text-sm`
+/// vs menu `min-h-7 px-2 text-[13px]`). Returns `true` when the row
+/// was activated so callers can close their popup.
+fn add_action_row(
+    ui: &mut Ui<'_>,
+    store: &mut RightPanelStore,
+    scope: &str,
+    action: &SurfaceAction,
+    menu: bool,
+) -> bool {
+    let theme = ui.theme();
+    let (h, px, gap, icon_size, text_size, radius) = if menu {
+        (28.0, 8.0, 8.0, 14.0, 13.0, 4.0)
+    } else {
+        (32.0, 10.0, 10.0, 16.0, 14.0, 6.0)
+    };
+    let surface = action.surface.clone();
+    let enabled = action.enabled && surface.is_some();
+    let (_, r) = ui
+        .row()
+        .h(h)
+        .w_fill()
+        .px(px)
+        .gap(gap)
+        .items_center()
+        .rounded(radius)
+        .when(enabled, |x| x.hover(|s| s.bg(theme.accent.alpha(0.6))))
+        .when(!enabled, |x| x.opacity(0.5))
+        .children_with_response(|ui| {
+            icon(ui, action.icon, icon_size, theme.muted_foreground);
+            ui.text(action.label.to_string())
+                .text_size(text_size)
+                .text_color(theme.foreground);
+        });
+    if enabled && r.hovered() {
+        ui.set_cursor(CursorIcon::Pointer);
+    }
+    if enabled && r.clicked() {
+        if let Some(surface) = surface {
+            store.open_surface(scope, surface);
+        }
+        return true;
+    }
+    false
+}
+
+/// `PanelEmptyState` (T3 `RightPanelEmptyState`) — zero open surfaces:
+/// centered "Open a surface" heading plus the same `AddAction` rows
+/// the "+" menu lists. Scrolls vertically when the window is short.
+fn panel_empty_state(
+    ui: &mut Ui<'_>,
+    panel: &mut PanelState,
+    scope: &str,
+    focused_pane: Option<&str>,
+) {
+    let theme = ui.theme();
+    let actions = panel_add_actions(focused_pane);
+    // Center the block when it fits; `ui.scroll` keeps the overflow
+    // reachable on short windows (canonical `overflow-y-auto`).
+    let avail_h = (ui.window_size().1 - HEADER_HEIGHT - 1.0).max(0.0);
+    let content_h = 24.0 * 2.0 + 20.0 + 12.0 + actions.len() as f32 * 32.0
+        + (actions.len().saturating_sub(1)) as f32 * 2.0;
+    let top_pad = ((avail_h - content_h) / 2.0).max(24.0);
+    ui.scroll().w_fill().h_fill().children(|ui| {
+        ui.column()
+            .w_fill()
+            .items_center()
+            .pt(top_pad)
+            .pb(HEADER_HEIGHT + 24.0)
+            .children(|ui| {
+                    ui.column()
+                        .w(320.0)
+                        .gap(12.0)
+                        .children(|ui| {
+                            ui.text("Open a surface")
+                                .text_size(14.0)
+                                .font_medium()
+                                .text_color(theme.foreground);
+                            ui.column()
+                                .w_fill()
+                                .gap(2.0)
+                                .children(|ui| {
+                                    for action in &actions {
+                                        add_action_row(
+                                            ui,
+                                            &mut panel.store,
+                                            scope,
+                                            action,
+                                            false,
+                                        );
+                                    }
+                                });
+                        });
+                });
+        });
+}
+
+/// The "+" add-surface `Menu`/`MenuPopup` (`align="start"`,
+/// `side="bottom"`) — every `AddAction` as a `MenuItem` with icon +
+/// label; activation opens the surface through the scope's
+/// `RightPanelStore` directly (this popup owns `panel`).
+fn panel_add_menu(
+    ui: &mut Ui<'_>,
+    panel: &mut PanelState,
+    scope: &str,
+    focused_pane: Option<&str>,
+    anchor: cpui::Rect,
+) {
+    let t = crate::tokens::tokens(ui.theme().is_dark());
+    let menu_state = panel.cx.panel_add_menu.clone();
+
+    // Light-dismiss layer under the popup (same as the other menus).
+    ui.overlay(cpui::Place::Fill).children(|ui| {
+        let (_, r) = ui.column().w_fill().h_fill().children_with_response(|_| {});
+        if r.clicked() {
+            *menu_state.borrow_mut() = None;
+        }
+    });
+    ui.overlay(cpui::Place::Anchored {
+        anchor,
+        side: cpui::Side::Bottom,
+        align: cpui::Align::Start,
+    })
+    .children(|ui| {
+        ui.column()
+            .w(220.0)
+            .rounded(8.0)
+            .border(1.0, t.border)
+            .bg(t.popover)
+            .p(4.0)
+            .children(|ui| {
+                for action in panel_add_actions(focused_pane) {
+                    if add_action_row(ui, &mut panel.store, scope, &action, true) {
+                        *menu_state.borrow_mut() = None;
+                    }
+                }
+            });
+    });
 }
 
 /// `machines.surface` — ensure data, build live props, render the

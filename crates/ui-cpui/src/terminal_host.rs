@@ -1213,6 +1213,73 @@ impl TerminalHost {
         bridge.focus_pane(machine, pane_id);
     }
 
+    /// `pane_scrollback_input` (GPUI `app_view.rs`) — `text_of` over
+    /// the mounted terminal's kept history for `PaneCopyDialog`'s
+    /// scrollback candidates. `None` fields + a verbatim note when the
+    /// surface is unmounted or the read fails (never fabricated text).
+    pub fn scrollback_input(
+        &mut self,
+        machine: &str,
+        pane_id: &str,
+    ) -> state_projections::report_copy::ScrollbackInput {
+        use state_projections::report_copy::ScrollbackInput;
+        use terminal_core::{ScreenPoint, ScreenRange};
+
+        let pane_key = key(machine, pane_id);
+        let Some(mount) = self.mounts.get_mut(&pane_key) else {
+            return ScrollbackInput {
+                all: None,
+                viewport: None,
+                unavailable_note: Some("terminal surface not mounted".to_string()),
+            };
+        };
+        let metrics = mount.attach.surface.metrics();
+        let cols = metrics.map(|m| m.cols).unwrap_or(0).max(1);
+        let rows = metrics.map(|m| m.rows).unwrap_or(0).max(1);
+        mount.attach.surface.with_session(|s| match s.history() {
+            Ok(h) if h.total > 0 => {
+                let end_x = cols.saturating_sub(1).min(u16::MAX as u32) as u16;
+                let all = s.text_of(ScreenRange {
+                    start: ScreenPoint { x: 0, y: 0 },
+                    end: ScreenPoint {
+                        x: end_x,
+                        y: (h.total - 1) as u32,
+                    },
+                });
+                let vp_end = (h.viewport_top + rows as u64 - 1).min(h.total - 1);
+                let viewport = if vp_end >= h.viewport_top {
+                    s.text_of(ScreenRange {
+                        start: ScreenPoint {
+                            x: 0,
+                            y: h.viewport_top as u32,
+                        },
+                        end: ScreenPoint { x: end_x, y: vp_end as u32 },
+                    })
+                    .ok()
+                } else {
+                    None
+                };
+                match all {
+                    Ok(all) => ScrollbackInput {
+                        all: Some(all),
+                        viewport,
+                        unavailable_note: None,
+                    },
+                    Err(e) => ScrollbackInput {
+                        all: None,
+                        viewport: None,
+                        unavailable_note: Some(format!("scrollback read failed: {e}")),
+                    },
+                }
+            }
+            _ => ScrollbackInput {
+                all: None,
+                viewport: None,
+                unavailable_note: None,
+            },
+        })
+    }
+
     /// Pane keys this host currently tracks (mounted or awaiting first
     /// paint) — live-evidence runs (#938) use it to find the mount
     /// before probing.

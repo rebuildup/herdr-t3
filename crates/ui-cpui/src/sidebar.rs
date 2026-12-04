@@ -821,7 +821,7 @@ fn workspace_context_menu(
             .bg(t.popover)
             .p(4.0)
             .children(|ui| {
-                let mut item = |ui: &mut Ui<'_>,
+                let item = |ui: &mut Ui<'_>,
                                 label: &str,
                                 destructive: bool,
                                 on_click: Option<Box<dyn FnOnce()>>| {

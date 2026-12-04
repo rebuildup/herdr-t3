@@ -86,11 +86,57 @@ simplified renderings are not a reference.
     shared `XDG_STATE_HOME` registry + bridge restart; both legs render
     the machine folder state.
 
+- 2026-12-04 (later) — §1.4/§1.5/§1.6 interaction layer landed:
+  - `agent-details` is the 17th right-panel surface kind
+    (`RightPanelSurface::AgentDetails`, id `agent-details:{pane}`,
+    pane-scoped validation `id.starts_with("agent-details:")` +
+    `pane_id`, excluded from `openable_kinds` like git/checkpoints).
+  - `panel_add_actions` emits the canonical 17-item "+" order from
+    `RightPanel.tsx` `allActions` (Source Control, Agent details,
+    Projects, Project Scripts, Checkpoints, Worktrees, Automations,
+    Conversations, Usage, Artifacts, Handoffs, Sessions, Controls,
+    Text Generation, Secrets, Machines, MCP); `panel_add_menu` is the
+    anchored overlay with light-dismiss calling `store.open_surface`;
+    `panel_empty_state` renders the "Open a surface" launcher rows via
+    shared `add_action_row` chrome; panel renders whenever `is_open`
+    (zero surfaces → launcher); keep-mounted data pumps already live,
+    only the active surface paints.
+  - `pane_actions_menu` (⋯) rewritten to the canonical
+    `WorkspaceHeader.tsx` order: Split right/down, Swap pane, Focus
+    next pane, Close pane, Zoom/Unzoom, Rename tab, Rename pane,
+    Prompt agent…/Send text to pane…, Details…
+    (`agent-details:{pane}`), separator, then the 16 surface items in
+    canonical ⋯ order (Source Control first; scripts/worktrees/
+    projects order differs from the "+" menu), then Close tab with **no**
+    separator — canonical has none.
+  - `pane_context_menu` rewritten to canonical
+    `WorkspaceCanvas.tsx` order: Focus, Split right, Split down,
+    Zoom/Unzoom, Details…, Copy output…, separator, Close pane; the
+    invented "Rename…" item is gone.
+  - `PaneCopyDialog` ported: new `crates/ui-cpui/src/pane_copy.rs`
+    (`PaneCopySession`, `cpc-` request ids, bounded transcript paging
+    via `rebuildup.conversations` `history` ≤8×200, scrollback
+    `text_of` ranges via `TerminalHost::scrollback_input`, deferred
+    `agent.read` fallback 400 lines, clean-copy box-drawing strip,
+    persisted `copyStartPattern`/`copyEndPattern` terminal settings,
+    candidate list + notes + preview + Close/Copy footer). Candidate
+    builders moved to `state-projections::report_copy` (shared with
+    the GPUI leg); `BridgeHost` gained `copy_pane`/`copy_session`;
+    `ShellView` partitions `cpc-`/`wt-` passthrough frames and drains
+    `open_surface`/`copy_pane` bridge requests; ⌘B gate covers the new
+    overlays.
+  - Verified: `cargo check`/`cargo test -p ui-cpui -p state-projections`
+    green (247+22 tests), herdr-ui suite green (one flaky
+    `link_probe_debounces` passed on rerun), `./scripts/ci.sh` green
+    after restoring the L1b ledger verdict keyword.
+
 Still open per §1: §1.1 `SidebarControl` trigger; §1.3 connection
-note + context menus/dialogs/drag + live organize map; §1.4 ⋯ menu
-contents + `ContextCardTrigger` + rename/drag; §1.5 pane context menu;
-§1.6 keep-mounted surfaces + add-menu contents; §2.6 Electron↔CPUI
-same-state comparison.
+note + context menus/dialogs/drag + live organize map; §1.4
+`ContextCardTrigger` + rename/drag + ⋯ surface-row → surface-content
+wiring; §1.5 pane drag-swap + `WorkspaceContextCard` + ⌘⌥Arrow chord
+verify; §1.6 store parity verify + overflow chevrons + pane-scoped
+disabled states + resize-handle aria semantics; §2.6 Electron↔CPUI
+same-state comparison re-run against the new interaction layer.
 
 ### Blocker found — `ui.custom`/`App::paint` never composites on the real window (2026-12-04)
 
@@ -231,7 +277,7 @@ polish.
 | Zoomed → "Zoomed" secondary button (`pane.zoom` toggle) | compact secondary button wired to `pane.zoom` | implemented |
 | Split right/down direct icon buttons (sm+) | ArrowRight/ArrowDown icon buttons wired to `pane.split` | implemented — icon variants (Columns2/Rows2) are approximations |
 | `ContextCardTrigger` | absent | L3 composite — record dependency |
-| Overflow "⋯" `DropdownMenu` (split/swap/focus-next/close/zoom/rename/message/details + 17 panel surfaces + close tab) | anchored dropdown: split/swap/focus-next/close/zoom + rename tab/pane + prompt/send + light-dismiss | implemented RPC/dialog subset — Details… + 17 panel surfaces remain (unported surfaces) |
+| Overflow "⋯" `DropdownMenu` (split/swap/focus-next/close/zoom/rename/message/details + 17 panel surfaces + close tab) | anchored dropdown: canonical order — splits/swap/focus/close/zoom/rename/message/Details…/16 surfaces/Close tab (no separator) | implemented — surface rows open via `open_surface`; surface *contents* remain per-surface scope |
 | Windows caption buttons (WCO) | `#[cfg(windows)] caption_buttons` present | keep |
 
 ### 1.5 Canvas (`WorkspaceCanvas`)
@@ -240,10 +286,10 @@ polish.
 | --- | --- | --- |
 | Session-state branches via `resolveCanvasSession`: bridge / connecting / loading / stale / down / disabled / error / no-workspaces / no-panes / live — distinct `Empty`/`role=status` presentations with actions | only "No panes in this workspace" | REPLACE — port `canvasState.ts` resolution + Empty presentations |
 | Pane frames: `paneCanvasView` fractions, hairline emphasis (none/focused/unfocused), `overflow-hidden`, title tooltip, click→focus, operator-role promotion on real input intent | frames + hairlines + terminal mount + click activate | mostly keep — verify operator/writable semantics vs #584 (observe vs attach) |
-| Pane context menu (Focus/Split right/down/Zoom/Details/Copy output/Close pane) | anchored menu: Focus/Split right/down/Zoom-Rename…/Close pane + light-dismiss | implemented — Details…/Copy output… remain (unported surfaces) |
+| Pane context menu (Focus/Split right/down/Zoom/Details/Copy output/Close pane) | anchored menu: canonical order — Focus/Split right/down/Zoom/Details…/Copy output…/sep/Close pane + light-dismiss | implemented — Details… opens `agent-details:{pane}` surface; Copy output… opens `PaneCopyDialog` port |
 | Pane drag-swap (`pane.swap`) | absent | recorded gap (no pointer-drag DnD) |
 | `WorkspaceContextCard` overlay for focused agent pane | absent | L3 composite — record |
-| `PaneMessageDialog` / `PaneCopyDialog` | `PaneMessageDialog` ported (agent.prompt / pane.send_text+send_keys, Cmd+Enter) | implemented — `PaneCopyDialog` (Copy output…) remains |
+| `PaneMessageDialog` / `PaneCopyDialog` | both ported — `PaneMessageDialog` (agent.prompt / pane.send_text+send_keys, Cmd+Enter); `PaneCopyDialog` in `pane_copy.rs` (transcript+scrollback+agent.read candidates, clean-copy, persisted patterns) | implemented |
 | ⌘/Ctrl+Alt+Arrow `pane.focus_direction` chord | `focused_pane()` exists in shell; chord wiring in shortcuts | verify |
 
 ### 1.6 Right panel (`RightPanel` + `rightPanelStore`)
@@ -251,9 +297,9 @@ polish.
 | Canonical | CPUI today | Verdict |
 | --- | --- | --- |
 | Store: `isOpen` + surfaces + active, persisted `herdr-t3:right-panel:v1`, scope `machine\nworkspace` | `right_panel.rs` port exists — parity check vs TS (closeOtherSurfaces/closeAllSurfaces/moveSurface) | verify |
-| Panel renders when `isOpen` **even with zero surfaces** → `PanelEmptyState` "Open a surface" launcher | only when `is_open && !surfaces.is_empty()` | REPLACE |
-| Tab bar = 52px row: scrollable chip tabs (surface icon + title, active accent+ring, hover ×), overflow chevrons, "+" add `Menu` (17 surfaces, git/agent-details pane-scoped + disabled), "Hide panel" button | 36px text rows + ×, no icons/add-menu/hide/empty-state | REPLACE |
-| All surfaces stay mounted (hidden inactive) — scroll/selection survives | only active rendered | REPLACE (keep-mounted semantics) |
+| Panel renders when `isOpen` **even with zero surfaces** → `PanelEmptyState` "Open a surface" launcher | renders on `is_open` always; zero surfaces → `panel_empty_state` launcher rows (canonical 17-action order) | implemented |
+| Tab bar = 52px row: scrollable chip tabs (surface icon + title, active accent+ring, hover ×), overflow chevrons, "+" add `Menu` (17 surfaces, git/agent-details pane-scoped + disabled), "Hide panel" button | 52px chip tab bar + "+" `panel_add_menu` (canonical 17-order, anchored, light-dismiss) + "Hide panel" | implemented — overflow chevrons + disabled-state for pane-scoped kinds remain |
+| All surfaces stay mounted (hidden inactive) — scroll/selection survives | data pumps stay live for every open surface; only the active surface paints | implemented |
 | `ownsDesktopTitleBar` on Electron wide → drag region + WCO inset + fixed controls strip | n/a decision needed for CPUI window chrome (L1a) | contract decision — record |
 | Narrow sheet mode (`max-width: 980px`) | deferred divergence already recorded | keep recorded |
 | Resize handle: absolute left-edge 4px strip, `role=separator`, drag + ArrowLeft/Right ±16 (Shift ±48), `aria-valuemin/max/now`, persist on release | 5px column + drag + keys (no aria role/values) | keep + add semantics |

@@ -318,6 +318,19 @@ pub struct BridgeHost {
     pub tab_rename: Rc<RefCell<Option<String>>>,
     /// Editable draft for the inline tab-rename `ui.text_input`.
     pub tab_rename_draft: Rc<RefCell<String>>,
+    /// Pending right-panel surface open — set by menu items (the ⋯
+    /// pane-actions surface list, Details…, the panel "+" menu and
+    /// `PanelEmptyState` rows); the shell drains it into
+    /// `RightPanelStore::open_surface` for the active scope (#1015).
+    pub open_surface: Rc<RefCell<Option<crate::right_panel::RightPanelSurface>>>,
+    /// Pending `PaneCopyDialog` target `(machine, pane_id)` — set by
+    /// the pane context menu's "Copy output…" item; the shell drains
+    /// it into [`Self::copy_session`] (#1015).
+    pub copy_pane: Rc<RefCell<Option<(String, String)>>>,
+    /// Live `PaneCopyDialog` session — candidates load once on open
+    /// (bounded transcript paging + scrollback + agent.read fallback);
+    /// `cpc-` rpc_results advance it through the passthrough drain.
+    pub copy_session: Rc<RefCell<Option<crate::pane_copy::PaneCopySession>>>,
 }
 
 impl BridgeHost {
@@ -429,6 +442,9 @@ impl BridgeHost {
             message_text: Rc::new(RefCell::new(String::new())),
             tab_rename: Rc::new(RefCell::new(None)),
             tab_rename_draft: Rc::new(RefCell::new(String::new())),
+            open_surface: Rc::new(RefCell::new(None)),
+            copy_pane: Rc::new(RefCell::new(None)),
+            copy_session: Rc::new(RefCell::new(None)),
         }
     }
 
@@ -1253,6 +1269,9 @@ mod tests {
             message_text: Rc::new(RefCell::new(String::new())),
             tab_rename: Rc::new(RefCell::new(None)),
             tab_rename_draft: Rc::new(RefCell::new(String::new())),
+            open_surface: Rc::new(RefCell::new(None)),
+            copy_pane: Rc::new(RefCell::new(None)),
+            copy_session: Rc::new(RefCell::new(None)),
         }
     }
 

@@ -141,6 +141,10 @@ pub struct MountCx {
     /// `ContextMenu` port (issue #152 parity, #1015). Set by a pill's
     /// secondary click; cleared on item activation or outside press.
     pub tab_menu: Option<(cpui::Rect, String)>,
+    /// Right-panel "+" add-surface `Menu` anchor rect while open — the
+    /// `RightPanel` `MenuPopup` port (issue #1015). Set by the "+"
+    /// trigger's click; cleared on item activation or outside press.
+    pub panel_add_menu: Rc<RefCell<Option<cpui::Rect>>>,
 }
 
 impl MountCx {
@@ -182,6 +186,7 @@ impl MountCx {
             checkpoints: HashMap::new(),
             pane_menu: Rc::new(RefCell::new(None)),
             tab_menu: None,
+            panel_add_menu: Rc::new(RefCell::new(None)),
         }
     }
 }

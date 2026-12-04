@@ -78,7 +78,7 @@ traffic-light defect: found by #938 L1a probe, fixed in this branch.
 
 ## L1b — Layout Engine
 
-**Verdict: NOT ESTABLISHED — re-acceptance in progress (2026-12-04
+**Verdict: blocked — re-acceptance in progress (2026-12-04
 #908 revision).** The earlier "established" grading is withdrawn: the
 product shell shipped interim structure (invented "Machines" /
 "Workspaces" sidebar sections, one-line workspace rows, a bare tab
@@ -94,7 +94,7 @@ implementation lands from here.
 | --- | --- | --- |
 | Engine (cpui/taffy) | present | all surfaces lay out through `Ui` |
 | Canonical region contract | established (PR #1020) | `docs/design/cpui-app-shell-layout.md` — necessary, not sufficient |
-| Real product shell structure | **in progress** | sidebar (`sidebar.rs`) + workspace header/tab strip rebuilt per `cpui-shell-inventory.md` §2 on `1015-shell`; canvas session states + canonical right-panel tab bar + menus remain; interim headings deleted |
+| Real product shell structure | **in progress** | sidebar (`sidebar.rs`) + workspace header/tab strip + canvas session states rebuilt per `cpui-shell-inventory.md` §2 on `1015-shell`; right-panel chrome canonical (52px chip tabs, 17-kind `agent-details`-inclusive store, "+" 17-action menu, `PanelEmptyState` launcher, keep-mounted pumps); ⋯ pane-actions and pane context menus at canonical order incl. Details…/Copy output…; `PaneCopyDialog` ported (`pane_copy.rs` + shared `state-projections::report_copy`). Remaining: surface contents, `SidebarControl`, connection note, drag/DnD, ContextCard, live organize map, same-state capture re-run |
 | Real-window evidence harness | exists | `scripts/capture-cpui.sh` — isolated `ht3cpui` fixture, real 1440×900 window, `-l` capture → `docs/design/evidence/cpui/` |
 | Split/resize propagation | established (code path; live evidence rides #938) | shell-level split resize works; pane rects are herdr-owned fractions — the Web canonical has **no interactive split-drag** |
 
