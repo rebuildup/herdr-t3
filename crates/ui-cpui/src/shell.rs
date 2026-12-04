@@ -679,9 +679,19 @@ impl ShellView {
         } else {
             0.0
         };
+        // Panel cap: `min(0.7 * window, row - 360)` floored, ≥ 360 —
+        // `panelMaxWidth` in RightPanel.tsx. Canonical clamps the
+        // *rendered* width every frame (`clampedWidth`) while the stored
+        // width stays untouched, so a shrunken window re-clamps and a
+        // regrown one restores — mirror that here.
+        let row_w = win_w - sidebar_block;
+        let panel_max_w = ((win_w * PANEL_MAX_FRACTION).floor())
+            .min((row_w - PANEL_SIBLING_MIN_WIDTH).floor())
+            .max(PANEL_MIN_WIDTH);
+        let panel_render_w = self.panel.panel_width.clamp(PANEL_MIN_WIDTH, panel_max_w);
         // +1 border, +5 drag handle strip.
         let panel_block = if panel_open {
-            self.panel.panel_width + 1.0 + 5.0
+            panel_render_w + 1.0 + 5.0
         } else {
             0.0
         };
@@ -690,12 +700,6 @@ impl ShellView {
         // canvas pads 8px, so the frame area is what remains.
         let frame_area_w = (content_w - 2.0 * CANVAS_PAD).max(0.0);
         let frame_area_h = (win_h - HEADER_HEIGHT - 1.0 - 2.0 * CANVAS_PAD).max(0.0);
-        // Panel cap: `min(0.7 * window, row - 360)` floored, ≥ 360 —
-        // `panelMaxWidth` in RightPanel.tsx.
-        let row_w = win_w - sidebar_block;
-        let panel_max_w = ((win_w * PANEL_MAX_FRACTION).floor())
-            .min((row_w - PANEL_SIBLING_MIN_WIDTH).floor())
-            .max(PANEL_MIN_WIDTH);
 
         let ShellView {
             sidebar_open,
@@ -1227,6 +1231,7 @@ fn content_region(
                 workspace_id,
                 scope,
                 dark,
+                panel_max_w,
                 router,
             );
         }
@@ -3319,6 +3324,7 @@ fn right_panel(
     workspace_id: Option<&str>,
     scope: &str,
     dark: bool,
+    max_w: f32,
     router: &mut Router,
 ) {
     let state = panel.store.get(scope);
@@ -3358,8 +3364,11 @@ fn right_panel(
                     .find(|w| w.workspace_id.as_deref() == Some(wid))
             })
         });
+    // Canonical `clampedWidth`: the stored width is never rewritten by
+    // the cap — only the painted column clamps, so the panel restores
+    // when the window grows back.
     ui.column()
-        .w(panel.panel_width)
+        .w(panel.panel_width.clamp(PANEL_MIN_WIDTH, max_w))
         .h_fill()
         .bg(theme.surface)
         .children(|ui| {
