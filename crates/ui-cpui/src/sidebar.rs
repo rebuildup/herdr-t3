@@ -17,7 +17,7 @@ use std::collections::{HashMap, HashSet};
 
 use cpui::{CursorIcon, IconName, Ui};
 use protocol_codec::{MachineInfo, WorkspaceInfo};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use state_projections::{
     agent_aux_state_labels, agent_display_name, agent_shelf_default_expanded,
     agent_shelf_entry_key, agent_shelf_initial_limit, agent_shelf_page, agent_shelf_uncapped,
@@ -1099,6 +1099,9 @@ struct AgentModel<'a> {
     sections: AgentSections<'a>,
     signature_counts: HashMap<String, usize>,
     route_agent_key: Option<String>,
+    /// Surviving organize records (`partitionAgents`' `organize`
+    /// overlay) — snoozed rows read `until` for their meta line.
+    organize: Map<String, Value>,
 }
 
 impl AgentModel<'_> {
@@ -1148,9 +1151,9 @@ fn agent_model<'a>(
         Some(unresolved)
     };
     let organize = inbox.merged_organize_map();
-    let sections = partition_agents(entries, &organize, unresolved_opt.as_ref())
-        .map(|p| p.sections)
-        .unwrap_or_else(|_| AgentSections::default());
+    let (sections, organize_out) = partition_agents(entries, &organize, unresolved_opt.as_ref())
+        .map(|p| (p.sections, p.organize))
+        .unwrap_or_else(|_| (AgentSections::default(), Map::new()));
 
     let mut counts: HashMap<String, usize> = HashMap::new();
     for section in AGENT_SECTIONS {
@@ -1164,6 +1167,7 @@ fn agent_model<'a>(
         sections,
         signature_counts: counts,
         route_agent_key,
+        organize: organize_out,
     }
 }
 
@@ -1367,7 +1371,7 @@ fn agent_row(
     current_machine: &str,
     model: &AgentModel<'_>,
     entry: &AgentListEntry<'_>,
-    _section: AgentSection,
+    section: AgentSection,
 ) {
     let agent = entry.agent;
     let m = mid(entry.machine).to_string();
@@ -1391,6 +1395,21 @@ fn agent_row(
     }
     if show_pane {
         meta.push(short_pane_id(&pane_id));
+    }
+    // `snoozedUntil` meta — canonical `AgentRow` appends
+    // `until {formatted}` on snoozed rows only; `format_snooze_until`
+    // keeps the codebase's verbatim ISO-slice convention.
+    if section == AgentSection::Snoozed {
+        let key = state_projections::agent_organize_key(mid(entry.machine), &pane_id);
+        if let Some(until) = model
+            .organize
+            .get(&key)
+            .and_then(|v| v.get("until"))
+            .and_then(Value::as_str)
+            .and_then(crate::inbox::format_snooze_until)
+        {
+            meta.push(format!("until {until}"));
+        }
     }
     let aux = agent_aux_state_labels(agent);
     let multi = bridge.machines.len() > 1;
