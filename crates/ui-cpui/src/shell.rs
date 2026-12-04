@@ -2667,11 +2667,14 @@ fn tab_strip(
         .overflow_hidden()
         .children(|ui| {
             // Canonical `overflow-x-auto` scroller (hidden scrollbar +
-            // right-edge fade): cpui 0.1.2 scroll areas scroll
-            // horizontally after `.flex_row()`; the "+" stays outside
-            // as a fixed sibling. Overflow chevrons/scrollIntoView
-            // remain unported (no public scroll-offset API).
-            ui.scroll()
+            // right-edge fade): cpui scroll areas scroll horizontally
+            // after `.flex_row()`; `scroll_tracked` exposes the offset
+            // metrics the canonical `scrollWidth > clientWidth + 1`
+            // overflow check reads. The "+" stays outside as a fixed
+            // sibling. scrollIntoView stays unported (canonical
+            // TabStrip has none — only RightPanel does).
+            let tabs_handle = ui.scroll_handle();
+            ui.scroll_tracked(tabs_handle)
                 .flex_row()
                 .w_fill()
                 .h(32.0)
@@ -2818,6 +2821,33 @@ fn tab_strip(
                         // × reveal (see `hovered_tab` above).
                         if pill_response.hovered() {
                             cx.tab_hover = Some(tab_id.clone());
+                        }
+                    }
+                });
+            // Canonical scroll-edge fade (`mask-image` last 2rem →
+            // transparent when `scrollWidth > clientWidth + 1`): cpui
+            // has no mask, so stepped `background`-alpha strips paint
+            // the same ramp over the scroller's right edge. The
+            // zero-width slot + negative offset overlays without
+            // taking layout space (clip defaults off).
+            let tabs_overflow = ui
+                .scroll_metrics(tabs_handle)
+                .map(|m| m.overflow)
+                .unwrap_or(false);
+            ui.row()
+                .w(0.0)
+                .h(32.0)
+                .offset(-32.0, 0.0)
+                .children(|ui| {
+                    if tabs_overflow {
+                        for i in 0..8 {
+                            ui.container(
+                                cpui::Style::default()
+                                    .w(4.0)
+                                    .h(cpui::Sizing::FILL),
+                            )
+                            .bg(theme.background.alpha((i as f32 + 0.5) / 8.0))
+                            .children(|_| {});
                         }
                     }
                 });
