@@ -109,12 +109,19 @@ the local rows because `workspaces_by_machine` fills solely from
 arrived — `SessionHub` connected lazily only on explicit
 `machine_connect`/`machine_select` frames.
 
-Sidebar gap FIXED 2026-12-04 (`cf6b016c`): lazy `machine_connect` on
-sidebar first-use populates remote-machine summary snapshots — sidebar
-text bands went 9→17 and the Lab Windows/Ubuntu/Windows groups render.
-Eager refresh-connect was rejected (breaks the lazy-connect contract).
-
-Same-state diff re-run 2026-12-04 (Electron `02-fixture-settled` vs CPUI
+Sidebar connect-policy CORRECTED 2026-12-04: an earlier lazy
+`machine_connect`-on-render change (`cf6b016c`) was **reverted** — it
+over-connected. The TS bridge connects a remote machine only when a
+client frame targets it (`machine_connect`, `machine_select`, or an rpc/
+subscribe "first use", `machine-manager.ts` ~L424); the sidebar reads
+`bridge.snapshots` passively and never triggers connects. The remote
+workspaces seen in the Electron capture came from already-live bridge
+sessions (prior selection in the long-running dev bridge), not canonical
+fresh-start behavior. CPUI's `select_machine → ensure_connect` already
+implements the same lazy path: remote workspace rows appear only after
+the user selects that machine — matching Electron. `BridgeHost::
+machine_connect` remains as a valid frame primitive. Same-state diff
+re-run 2026-12-04 (Electron `02-fixture-settled` vs CPUI
 real window): canvas terminal body matches; content boundaries align
 (~x580 device). Header renders full-width (xmax≈2300 both — earlier
 "narrow header" was a luminance-threshold artifact on muted text).

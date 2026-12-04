@@ -146,11 +146,6 @@ pub struct SidebarView {
     shelf_limits: HashMap<String, usize>,
     /// Machine folder id under the pointer (hover-reveal "+" affordance).
     hovered_folder: Option<String>,
-    /// Machines already sent `machine_connect` — sidebar groups are the
-    /// TS bridge's "first use", so each enabled session-less machine is
-    /// connected once; failures are not retried until restart (the hub
-    /// owns reconnect semantics).
-    connect_requested: HashSet<String>,
     /// Shelf flags changed this frame → persisted at end of `render`.
     shelves_dirty: bool,
     cx: MountCx,
@@ -176,7 +171,6 @@ impl SidebarView {
             shelves,
             shelf_limits,
             hovered_folder: None,
-            connect_requested: HashSet::new(),
             shelves_dirty: false,
             cx: MountCx::new(tokens(true), true),
             cx_dark: true,
@@ -432,23 +426,6 @@ fn body(
     worktrees: &WorktreeIndex,
 ) {
     let machines = machine_list(bridge);
-    // Lazy connect "on first use": the sidebar's machine groups are the
-    // TS bridge's first use of a remote machine, so each enabled
-    // session-less machine gets one `machine_connect`; its summary
-    // snapshot then fills `workspaces_by_machine` below. `has_session`
-    // covers live sessions and `pending_machines` in-flight connects;
-    // `connect_requested` prevents re-sending after a failed attempt.
-    for m in &machines {
-        let id = mid(m).to_string();
-        if id != "local"
-            && m.enabled.unwrap_or(true)
-            && !bridge.has_session(&id)
-            && !bridge.pending_machines().contains(&id)
-            && view.connect_requested.insert(id.clone())
-        {
-            bridge.machine_connect(&id);
-        }
-    }
     let searching = !view.query.trim().is_empty();
     let q = view.query.trim().to_lowercase();
 
