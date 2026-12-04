@@ -660,6 +660,19 @@ impl BridgeHost {
         );
     }
 
+    /// `machine_connect` client frame — lazily brings an enabled
+    /// machine's session up so its summary snapshot (workspace list)
+    /// reaches `snapshots[id]`. The hub dedups in-flight connects and
+    /// existing sessions, so repeated calls are cheap no-ops; callers
+    /// still track their own "requested" set to avoid frame spam after
+    /// a failed attempt.
+    pub fn machine_connect(&self, machine: &str) {
+        let _ = self.send_client_frame(json!({
+            "type": "machine_connect",
+            "machine": machine,
+        }));
+    }
+
     /// `tab.focus` for the content tab strip.
     pub fn focus_tab(&self, machine: &str, tab_id: &str) {
         let _ = self.rpc(machine, "tab.focus", json!({ "tab_id": tab_id }));

@@ -107,10 +107,15 @@ Electron leg: the canonical sidebar renders **multiple machines** —
 rows because `workspaces_by_machine` fills solely from
 `bridge.snapshots[id].workspaces`, and remote-machine snapshots never
 arrive — `SessionHub` connects the local socket but does not probe/connect
-the saved remote machines the way the TS bridge does (their
-`machines`-frame registry entries merge via `merge_machines`, but no
-snapshot fetch follows). Fix area: remote-machine connect/probe in
-`crates/ui-cpui/src/bridge_host.rs`/`herdr-bridge` `SessionHub` — real
+the saved remote machines the way the TS bridge does. Mechanism confirmed
+in `client_session.rs::refresh`: it registers saved machines into
+`inner.infos` and calls `probe_machine` for session-less machines
+(reachability only), and `ensure_connect(LOCAL_MACHINE)` — but never
+`ensure_connect`s remote machines. Remote sessions spawn only on explicit
+`machine_connect`/`machine_select` frames, so `snapshots[remote]` stays
+empty and `workspaces_by_machine` has no remote rows. Fix area: match the
+TS bridge's remote connect policy (eager connect of enabled machines vs
+lazy on select) in `SessionHub::refresh`/`ensure_connect` — real
 bridge-layer work, not UI invention. Remaining L1b work is the actual
 Electron↔CPUI same-state visual/structural comparison — the earlier
 "0.87% equivalent" diff must be re-run against verified non-degenerate
