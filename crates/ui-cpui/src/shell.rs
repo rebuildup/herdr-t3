@@ -65,6 +65,10 @@ pub struct ShellView {
     /// Last persisted width — writes happen when the value settles
     /// (not mid-drag), mirroring the TS `onResize` → storage commit.
     sidebar_width_saved: f32,
+    /// `SidebarControl` trigger asked to toggle — set by the floating
+    /// button's click (which can't reach `&mut self`), drained by `ui`
+    /// into `toggle_sidebar`.
+    sidebar_toggle_pending: Rc<RefCell<bool>>,
     /// Effective machine resolved on the last `ui` pass — the palette
     /// reads it for workspace actions without re-deriving the route.
     machine: String,
@@ -427,6 +431,7 @@ impl ShellView {
             sidebar_open,
             sidebar_width,
             sidebar_width_saved: sidebar_width,
+            sidebar_toggle_pending: Rc::new(RefCell::new(false)),
             machine: "local".into(),
             panel,
             toasts: ToastState::new(),
@@ -690,6 +695,38 @@ impl ShellView {
         let message_target = bridge.message.borrow().clone();
         if let Some((pane_id, is_agent, agent, machine)) = message_target {
             pane_message_dialog(ui, bridge, &pane_id, is_agent, &agent, &machine);
+        }
+        // `SidebarControl` — floating ghost PanelLeft trigger at the
+        // top-left (traffic-light inset), toggles the sidebar column.
+        // Rendered as an overlay so it floats over sidebar/content.
+        {
+            let pending = self.sidebar_toggle_pending.clone();
+            let hover_bg = ui.theme().muted;
+            let icon_fg = ui.theme().muted_foreground;
+            ui.overlay(cpui::Place::At(90.0, 14.0)).children(|ui| {
+                let (_, r) = ui
+                    .row()
+                    .w(28.0)
+                    .h(28.0)
+                    .items_center()
+                    .justify_center()
+                    .rounded(6.0)
+                    .hover(move |s| s.bg(hover_bg))
+                    .children_with_response(|ui| {
+                        icon(ui, IconName::Sidebar, 16.0, icon_fg);
+                    });
+                if r.hovered() {
+                    ui.set_cursor(CursorIcon::Pointer);
+                }
+                if r.clicked() {
+                    *pending.borrow_mut() = true;
+                }
+            });
+        }
+        // Drain the SidebarControl toggle request into `toggle_sidebar`.
+        if *self.sidebar_toggle_pending.borrow() {
+            *self.sidebar_toggle_pending.borrow_mut() = false;
+            self.toggle_sidebar();
         }
         // Sidebar shelf-expansion writes persist through the single
         // storage owner (`LocalStorage` rewrites the whole document).
