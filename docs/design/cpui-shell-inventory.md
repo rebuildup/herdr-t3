@@ -328,6 +328,13 @@ simplified renderings are not a reference.
     disabled={!focusedPane}`. `header_icon_button` gained an
     `enabled` param; `ContextCardTrigger` landed (persisted open
     flag; card body still open).
+  - Accent-token defect fixed: `cpui_theme` maps engine
+    `accent`→`primary`, so `ui.theme().accent` painted selected
+    workspace/panel tab chips and `AddAction` hovers solid blue
+    (visible in captures as a ~220×60px primary block). All four
+    shell call sites + the command-palette rows now use the T3
+    `accent` token / canonical `foreground/[0.04-0.09]` alphas —
+    verified by re-capture (blue block gone, pill subtle).
 - 2026-12-05 — `ContextCardTrigger` + `panel-add` §2.6 leg:
   - `ContextCardTrigger` wired (`4fdb802e`): 28px `icon-sm` header
     button between the split buttons and "⋯" — `IconName::Info`,
