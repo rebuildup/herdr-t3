@@ -214,18 +214,19 @@ simplified renderings are not a reference.
     (Rename pane / Prompt agent… / Details…) render disabled rather
     than hidden when no pane is focused (`disabled={!focusedPane}`);
     "Close pane" drops the destructive/red styling (canonical renders
-    it plain). Residual nit: the agent check uses
-    `agent.is_some()` where canonical `focusedPane?.agent` is a
-    truthiness test — an empty-string agent still picks "Prompt
-    agent…" (edge case, recorded). Pane-scoped target resolution is
+    it plain). The agent check now matches canonical truthiness —
+    `agent.as_deref().is_some_and(|a| !a.is_empty())` — so an
+    empty-string provider falls back to "Send text to pane…"
+    (`cb33ab34`). Pane-scoped target resolution is
     now canonical: `panel_focused_pane` (state-projections) ports
     `RightPanel.tsx` `focusedPane` — `snapshot.panes.find(
     layout.focused_pane_id)` across all panes, then `view.focusedPane`,
     no `snapshot.focused_pane_id` fallback — and feeds the panel "+"
     menu, the panel surface scope and the ⋯ pane-actions menu.
 
-Still open per §1: §1.3 connection
-note + context menus/dialogs/drag + live organize map; §1.4
+Still open per §1: §1.3 folder context menu + workspace drag-reorder +
+live organize map + AgentRow menu/hover card (connection note landed;
+`closed`→retrying leg recorded); §1.4
 `ContextCardTrigger` + rename/drag + ⋯ surface-row → surface-content
 wiring (agent-details wired; other kinds still pending placeholders); §1.5 pane drag-swap + `WorkspaceContextCard`;
 ⌘⌥Arrow chord verified (`pane_focus_chord` + all canonical guards). §1.6 store parity + resize-handle a11y verified + overflow
@@ -349,16 +350,16 @@ polish.
 
 | Canonical | CPUI today | Verdict |
 | --- | --- | --- |
-| Fixed header: search `SidebarInput` (type=search, Escape clears, X clear button) + `SidebarHeaderIconButton` "New workspace" (SquarePen icon) + hairline | absent — no search, no new-workspace action | MISSING — needs live text input (`ui.text_input`) |
-| Connection note (`Connecting to herdr…` / `Bridge disconnected — retrying…`) | absent | MISSING — needs bridge connection state on the host |
-| Empty states: `No workspaces found` (search), `No workspaces yet` + CTA (bridge open, snapshots settled) | `No workspaces` plain text | REPLACE |
-| Workspace list: **flat** when ≤1 machine or searching; **machine folder groups** when >1 machine (folder header: Monitor/WifiOff icon + label + count + chevron, collapse toggle, hover "+" new-workspace, context menu Connect/Disconnect/New workspace here) | invented `Machines` / `Workspaces` text headings + flat machine rows + flat workspace rows | REPLACE — remove invented headings entirely |
+| Fixed header: search `SidebarInput` (type=search, Escape clears, X clear button) + `SidebarHeaderIconButton` "New workspace" (SquarePen icon) + hairline | `search_block` — `ui.text_input` search (clearable) + 28px new-workspace `icon` button (online→local→first target) + hairline | implemented — Escape-clear/X-clear glyph and type=search semantics approximated by `clearable` |
+| Connection note (`Connecting to herdr…` / `Bridge disconnected — retrying…`) | `!bridge_ready()` → "Connecting to herdr…" at canonical metrics (`px-2 py-2 text-2xs sidebar-muted-foreground`) | implemented — the `closed`→"retrying" leg needs hub connection-state (recorded gap) |
+| Empty states: `No workspaces found` (search), `No workspaces yet` + CTA (bridge open, snapshots settled) | `center_note` "No workspaces found" + `empty_state` "No workspaces yet" with bordered New-workspace CTA (`snapshots_pending` gate) | implemented |
+| Workspace list: **flat** when ≤1 machine or searching; **machine folder groups** when >1 machine (folder header: Monitor/WifiOff icon + label + count + chevron, collapse toggle, hover "+" new-workspace, context menu Connect/Disconnect/New workspace here) | `grouped = !searching && machines.len() > 1`; `folder_header` — Monitor/WifiOff + label + count + chevron + collapse toggle + hover "+" | implemented — folder context menu (Connect/Disconnect/New workspace here) remains a recorded gap; "+" hit-target folded into row |
 | `WorkspaceRow`: two-line row — `AgentIdentityIcon` sm + title (`workspaceTitle` incl. branch) + meta (`branch · {t}t · {p}p · machine label` on flat rows); active = `bg-sidebar-row-active` + medium + light ring; click → `selectWorkspace` + focus handoff; context menu (Focus/Rename/New workspace here/Copy ID/Close) | two-line row + status icon + meta; click → select+navigate; context menu (Focus/New-workspace-here/Rename…/Close) | implemented — Copy workspace ID remains (no public clipboard-write API); Rename… opens RenameDialog |
 | Workspace drag-reorder (`workspace.move`) | absent | interaction gap — record (HTML5 DnD has no CPUI equivalent yet; same class as pane drag-swap) |
 | Rename dialog / close confirm dialog | `RenameDialog` ported (workspace/tab/pane via `bridge.rename`); inline tab rename (double-click) | implemented — close-confirm dialog remains |
-| Agents shelves: bottom dock (md+) / inline (<md) — Attention/Done/Working/Idle/Snoozed/Settled `CollapsibleSectionHeader`s (chevron+label+count, persisted `herdr-t3:sidebar:agents:{section}`, attention default open), `AgentRow`s (identity glyph + context line + work-target line + meta), `ShowMoreButton` progressive disclosure, route-agent pinning | absent entirely | MISSING — `state_projections` already ports `collect_agent_entries`/`partition_agents`/`shelf_rows`/labels; needs live organize map (inbox plugin projection) |
+| Agents shelves: bottom dock (md+) / inline (<md) — Attention/Done/Working/Idle/Snoozed/Settled `CollapsibleSectionHeader`s (chevron+label+count, persisted `herdr-t3:sidebar:agents:{section}`, attention default open), `AgentRow`s (identity glyph + context line + work-target line + meta), `ShowMoreButton` progressive disclosure, route-agent pinning | `agent_model` (`collect_agent_entries`+`partition_agents`+signature counts+route pin) + `agents_dock`/`shelf`/`agent_row` + `SidebarView` shelf persistence via `LocalStorage` | implemented — organize map is empty until the inbox plugin projection lands (recorded gap) |
 | `AgentRow` context menu + `AgentHoverCard` tooltip + organize actions (plugin-backed) | absent | L2 menu/tooltip + plugin boundary — record |
-| `SidebarChromeFooter`: attention aggregate (blocked count → first blocked workspace) + Settings icon | absent | MISSING |
+| `SidebarChromeFooter`: attention aggregate (blocked count → first blocked workspace) + Settings icon | `footer` — blocked-workspace aggregate (count badge → first blocked) + Settings row | implemented |
 
 ### 1.4 Workspace header (`WorkspaceHeader`, 52px)
 
