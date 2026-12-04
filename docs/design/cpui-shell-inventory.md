@@ -325,13 +325,14 @@ simplified renderings are not a reference.
     (opacity-50, no hover/click) when no pane is focused —
     previously absent, diverging from `HeaderIconButton
     disabled={!focusedPane}`. `header_icon_button` gained an
-    `enabled` param; `ContextCardTrigger` remains the §1.4 gap.
+    `enabled` param; `ContextCardTrigger` landed (persisted open
+    flag; card body still open).
 
 Still open per §1: §1.3 workspace drag-reorder +
 live organize map + AgentRow organize section (connection
 note landed; `closed`→retrying leg recorded; all three sidebar context
 menus + the agent hover card landed); §1.4
-`ContextCardTrigger` + rename/drag + ⋯ surface-row → surface-content
+`ContextCardTrigger` landed (card body pending); rename/drag + ⋯ surface-row → surface-content
 wiring (machines/sessions/agent-details/worktrees/mcp wired; other
 kinds still pending placeholders); §1.5 pane drag-swap + `WorkspaceContextCard`;
 ⌘⌥Arrow chord verified (`pane_focus_chord` + all canonical guards). §1.6 store parity + resize-handle a11y verified + overflow
@@ -433,8 +434,8 @@ card, focused-pane `PaneStatusDetail` tooltip, connection-note
 `closed`→"retrying" leg via `bridge_connection`, inbox organize
 wiring — live `InboxView` driver feeding agent shelves + the
 agent-menu organize section with plugin mutations and #173 legacy
-migration); remaining: `ContextCardTrigger`/`WorkspaceContextCard`
-(L3 composites), drag interactions (workspace/tab/pane
+migration); remaining: `WorkspaceContextCard`/`PaneContextCard`
+(L3 composites — trigger landed), drag interactions (workspace/tab/pane
 reorder+swap — no CPUI DnD primitive), overflow chevrons
 (vertical-only scroll), remaining surface contents, detail polish.
 
@@ -482,7 +483,7 @@ reorder+swap — no CPUI DnD primitive), overflow chevrons
 | Focused-pane summary (`title · agent` + `AgentStatusBadge`, tooltip `PaneStatusDetail`) | `paneTitle · agent` (title truncate, agent `max-w-28` clip) + `render_badge` gated on `known_agent_status`, `max-w-48`, hidden <768px + hover `pane_status_tooltip` (status label · agent / display_agent / state_labels / cwd, `max-w-64` bottom-anchored) | implemented — immediate-show + solid surface approximations recorded |
 | Zoomed → "Zoomed" secondary button (`pane.zoom` toggle) | compact secondary button wired to `pane.zoom` | implemented |
 | Split right/down direct icon buttons (sm+, `disabled={!focusedPane}`) | Compare/SingleColumn `header_icon_button`s wired to `pane.split`, always rendered ≥640px with canonical `disabled:opacity-50` no-click treatment when no pane is focused | implemented — icon variants (Columns2/Rows2) + `HeaderIconButton` bottom tooltips are approximations/gaps |
-| `ContextCardTrigger` | absent | L3 composite — record dependency |
+| `ContextCardTrigger` | 28px `icon-sm` header button between the split buttons and "⋯" — `IconName::Info`, ghost→`bg-secondary` while open (`aria-pressed` analog), `disabled:opacity-50` without a focused pane, toggles the persisted `ContextCardStore` (`herdr-t3:context-card:v1`) scope `${machine}\n${workspace_id}` | implemented — "Context" tooltip unported (same gap as sibling `HeaderIconButton`s); card body remains the §1.5 gap |
 | Overflow "⋯" `DropdownMenu` (split/swap/focus-next/close/zoom/rename/message/details + 17 panel surfaces + close tab) | anchored dropdown: canonical order — splits/swap/focus/close/zoom/rename/message/Details…/16 surfaces/Close tab (no separator) | implemented — surface rows open via `open_surface`; surface *contents* remain per-surface scope |
 | Windows caption buttons (WCO) | `#[cfg(windows)] caption_buttons` present | keep |
 
