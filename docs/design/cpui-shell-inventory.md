@@ -194,6 +194,14 @@ simplified renderings are not a reference.
     action cluster against the tabs. Fixed with `.w_fill()` on the
     strip row — verified: menu now anchors at the right edge
     (x≈1225–1422 logical) matching Electron (≈1280–1380).
+  - Final full-matrix refresh at `2b21e675`/`864c5225`: all 10
+    scenarios (incl. `pane-menu`) re-captured via `CPUI_APP_BIN` on
+    the clean matrix worktree; WebP + manifest regenerated. Latest
+    `compare-shell-matrix.py` table: mean-abs diff 1.26–9.86
+    (`panel-open` 9.86 stays the largest residual — surface-content
+    delta already noted in the first-run entry above), `pane-menu`
+    4.44,
+    sidebar-band luminance parity holds across all rows.
 
 - 2026-12-04 (later) — `agent-details` surface + `SidebarControl`:
   - `agent-details` surface content wired (`75ae0139`):
