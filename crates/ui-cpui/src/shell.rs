@@ -1245,13 +1245,14 @@ fn workspace_header(
                     let status = focused_pane
                         .and_then(|p| p.agent_status.clone())
                         .unwrap_or_default();
-                    ui.row()
+                    let (_, summary_resp) = ui
+                        .row()
                         .max_w(192.0)
                         .items_center()
                         .gap(8.0)
                         .text_size(12.0)
                         .text_color(theme.muted_foreground)
-                        .children(|ui| {
+                        .children_with_response(|ui| {
                             // Canonical: title `min-w-0 truncate`,
                             // agent `min-w-0 max-w-28 shrink truncate`
                             // (agent metadata yields width first).
@@ -1283,6 +1284,17 @@ fn workspace_header(
                                 );
                             }
                         });
+                    // `PaneStatusDetail` tooltip — canonical wraps the
+                    // summary in a `Tooltip` (`side="bottom"`,
+                    // `max-w-64`, text-xs): status label · agent,
+                    // display_agent when it differs, `state_labels`
+                    // entries, cwd. Immediate-show approximation (no
+                    // open delay), solid popover surface.
+                    if summary_resp.hovered() {
+                        if let Some(pane) = focused_pane {
+                            pane_status_tooltip(ui, summary_resp.rect(), pane);
+                        }
+                    }
                 }
 
                 // Zoomed toggle — `Button variant="secondary"
@@ -1736,6 +1748,77 @@ fn pane_actions_menu(
                         false,
                         Some(rpc("tab.close", serde_json::json!({"tab_id":tid3}))),
                     );
+                }
+            });
+    });
+}
+
+/// `PaneStatusDetail` tooltip content (`AgentStatusBadge.tsx`) —
+/// anchored below the focused-pane summary while hovered. Status label
+/// uses the canonical `LABELS` map (working/blocked/done/idle, else
+/// "Unknown"); `display_agent` prints only when it differs from
+/// `agent`; `state_labels` string entries render `key: value`; cwd
+/// truncates. `max-w-64` + `text-xs` per `TooltipPopup`.
+fn pane_status_tooltip(ui: &mut Ui<'_>, anchor: cpui::Rect, pane: &PaneInfo) {
+    let theme = ui.theme();
+    let t = crate::tokens::tokens(theme.is_dark());
+    let status_label = match pane.agent_status.as_deref() {
+        Some("working") => "Working",
+        Some("blocked") => "Blocked",
+        Some("done") => "Done",
+        Some("idle") => "Idle",
+        _ => "Unknown",
+    };
+    let agent = pane.agent.clone().unwrap_or_default();
+    let mut lines: Vec<(String, bool)> = Vec::new();
+    lines.push((
+        if agent.is_empty() {
+            status_label.to_string()
+        } else {
+            format!("{status_label} · {agent}")
+        },
+        false,
+    ));
+    if let Some(display) = pane
+        .display_agent
+        .as_deref()
+        .filter(|d| !d.is_empty() && *d != agent)
+    {
+        lines.push((display.to_string(), true));
+    }
+    if let Some(labels) = pane.state_labels.as_ref() {
+        for (key, value) in labels.iter() {
+            if let Some(v) = value.as_str() {
+                lines.push((format!("{key}: {v}"), true));
+            }
+        }
+    }
+    if let Some(cwd) = pane.cwd.as_deref().filter(|c| !c.is_empty()) {
+        lines.push((cwd.to_string(), true));
+    }
+    ui.overlay(cpui::Place::Anchored {
+        anchor,
+        side: cpui::Side::Bottom,
+        align: cpui::Align::Start,
+    })
+    .children(|ui| {
+        ui.column()
+            .max_w(256.0)
+            .rounded(6.0)
+            .border(1.0, t.border)
+            .bg(t.popover)
+            .px(8.0)
+            .py(4.0)
+            .gap(2.0)
+            .children(|ui| {
+                for (text, muted) in lines {
+                    ui.text(text)
+                        .text_size(12.0)
+                        .text_color(if muted {
+                            theme.muted_foreground
+                        } else {
+                            theme.foreground
+                        });
                 }
             });
     });
