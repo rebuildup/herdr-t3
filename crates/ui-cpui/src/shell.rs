@@ -1476,11 +1476,10 @@ fn workspace_header(
         });
 }
 
-/// `⋯` pane-actions `DropdownMenu` — the RPC-backed subset of the
-/// canonical `WorkspaceHeader` menu (Split right/down, Swap pane,
-/// Focus next pane, Close pane, Zoom/Unzoom). Rename/prompt/panel-
-/// surface items depend on features not yet ported and are a recorded
-/// gap. Anchored `side=Bottom, align=End` below the trigger rect.
+/// `⋯` pane-actions `DropdownMenu` — canonical `WorkspaceHeader`
+/// overflow order: splits/swap/focus-next/close/zoom/rename/message/
+/// Details…/panel surfaces/Close tab. Anchored `side=Bottom,
+/// align=End` below the trigger rect.
 fn pane_actions_menu(
     ui: &mut Ui<'_>,
     bridge: &BridgeHost,
@@ -1882,9 +1881,9 @@ fn pane_status_tooltip(ui: &mut Ui<'_>, anchor: cpui::Rect, pane: &PaneInfo) {
 }
 
 /// Tab `ContextMenu` — right-click on a `TabStrip` pill (issue #152
-/// parity). Items: Focus tab, Move left/right, Close tab (destructive).
-/// Rename… depends on the unported inline-rename feature — recorded
-/// gap. Anchored below the pill, `align=Start` like a context menu.
+/// parity). Items: Focus tab, Rename…, Move left/right, Close tab
+/// (destructive). Anchored below the pill, `align=Start` like a
+/// context menu.
 fn tab_context_menu(
     ui: &mut Ui<'_>,
     bridge: &BridgeHost,
@@ -2020,9 +2019,8 @@ fn tab_context_menu(
 
 /// Pane `ContextMenu` — right-click on a `WorkspaceCanvas` pane cell
 /// (issue #113 parity). Items: Focus, Split right/down, Zoom/Unzoom,
-/// Close pane (destructive). Details… and Copy output… depend on
-/// unported surfaces — recorded gaps. Anchored below the cell,
-/// `align=Start`, light-dismiss overlay.
+/// Details…, Copy output…, Close pane (destructive). Anchored below
+/// the cell, `align=Start`, light-dismiss overlay.
 fn pane_context_menu(
     ui: &mut Ui<'_>,
     bridge: &BridgeHost,
