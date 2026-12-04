@@ -1235,12 +1235,25 @@ fn workspace_header(
                         .text_size(12.0)
                         .text_color(theme.muted_foreground)
                         .children(|ui| {
-                            ui.row().items_center().gap(6.0).children(|ui| {
-                                ui.text(focused_title);
-                                if !agent_name.is_empty() {
-                                    ui.text(format!("· {agent_name}"));
-                                }
-                            });
+                            // Canonical: title `min-w-0 truncate`,
+                            // agent `min-w-0 max-w-28 shrink truncate`
+                            // (agent metadata yields width first).
+                            ui.row()
+                                .min_w(0.0)
+                                .items_center()
+                                .gap(6.0)
+                                .children(|ui| {
+                                    ui.text(focused_title).truncate();
+                                    if !agent_name.is_empty() {
+                                        ui.row()
+                                            .max_w(112.0)
+                                            .overflow_hidden()
+                                            .children(|ui| {
+                                                ui.text(format!("· {agent_name}"))
+                                                    .truncate();
+                                            });
+                                    }
+                                });
                             if focused_pane.is_some() && known_agent_status(&status) {
                                 crate::components::agent_status::render_badge(
                                     ui,

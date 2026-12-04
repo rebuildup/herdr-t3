@@ -365,9 +365,9 @@ polish.
 
 | Canonical | CPUI today | Verdict |
 | --- | --- | --- |
-| `WorkspaceBreadcrumb` machine › `workspaceTitle · branch` (MiddleTruncate) | text `machine › N. label` | REPLACE — breadcrumb component, branch, no `N.` prefix invention |
+| `WorkspaceBreadcrumb` machine › `workspaceTitle · branch` (MiddleTruncate) | breadcrumb row — machine label › `workspace_title(ws, branch)` with truncate | implemented — `N.` prefix invention removed |
 | `TabStrip`: hairline + horizontal scroller (overflow fade + chevrons), tab pills (`AgentIdentityIcon` + label, selected = accent+inset ring, hover-reveal × close on inactive / always on active), drag-reorder, context menu, "+" new-tab `HeaderIconButton`, inline rename | pills + close + "+" + context menu + inline rename (double-click) | implemented — drag-reorder, scroller overflow fade/chevrons, hover-reveal × remain gaps |
-| Focused-pane summary (`title · agent` + `AgentStatusBadge`, tooltip `PaneStatusDetail`) | plain `title · status` text | REPLACE |
+| Focused-pane summary (`title · agent` + `AgentStatusBadge`, tooltip `PaneStatusDetail`) | `paneTitle · agent` (title truncate, agent `max-w-28` clip) + `render_badge` gated on `known_agent_status`, `max-w-48`, hidden <768px | implemented — `PaneStatusDetail` tooltip remains a recorded gap |
 | Zoomed → "Zoomed" secondary button (`pane.zoom` toggle) | compact secondary button wired to `pane.zoom` | implemented |
 | Split right/down direct icon buttons (sm+) | ArrowRight/ArrowDown icon buttons wired to `pane.split` | implemented — icon variants (Columns2/Rows2) are approximations |
 | `ContextCardTrigger` | absent | L3 composite — record dependency |
