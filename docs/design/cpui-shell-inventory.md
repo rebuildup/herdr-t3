@@ -177,6 +177,18 @@ simplified renderings are not a reference.
     `scripts/compare-shell-matrix.py` reproduces the per-scenario
     parity table (mean-abs diff, sidebar-band luminance, lit fraction)
     from the raw PNGs.
+  - `pane-menu` scenario caveat (found during evidence review): the
+    CPUI capture shows the ⋯ DropdownMenu pinned top-left over the
+    sidebar (popover #111 fill, ~20 item rows) instead of below the
+    trigger. Root cause is capture-path-only: `capture-action` fires
+    during the first rendered frames, where `more.rect()` still
+    returns last-frame layout — **empty in the first frame** (cpui
+    `Widget::rect` contract) — so the stored anchor degenerates to the
+    window origin and never re-anchors. Real clicks happen after
+    layout, so the product path is unaffected. Fix direction: keep
+    `capture_action` pending until `more.rect()` is non-empty (or
+    re-resolve the anchor each frame while the menu is open).
+    Verified by re-capture at `fc7ad2c3` — reproduces identically.
 
 - 2026-12-04 (later) — `agent-details` surface + `SidebarControl`:
   - `agent-details` surface content wired (`75ae0139`):
