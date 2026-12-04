@@ -15,7 +15,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use cpui::{CursorIcon, IconName, Ui};
+use cpui::{CursorIcon, IconName, Key, Ui};
 use protocol_codec::{MachineInfo, WorkspaceInfo};
 use serde_json::{json, Map, Value};
 use state_projections::{
@@ -157,6 +157,11 @@ pub struct SidebarView {
     /// `Rc<RefCell>` so the trigger, the dismiss overlay and the item
     /// closures all share one open-state without `&mut` borrow chains.
     ws_menu: Rc<RefCell<Option<(cpui::Rect, String, String)>>>,
+    /// Pending workspace close confirmation — `(machine_id,
+    /// workspace_id)` while the `confirmCloseWorkspace` dialog is open
+    /// (#1015; canonical `WorkspaceSidebar.tsx` `confirmClose` /
+    /// `requestClose`, issue #85).
+    confirm_close: Rc<RefCell<Option<(String, String)>>>,
     /// Machine-folder context-menu anchor + machine id while open —
     /// the `MachineFolderHeader` `ContextMenu` port (#1015).
     folder_menu: Rc<RefCell<Option<(cpui::Rect, String)>>>,
@@ -204,6 +209,7 @@ impl SidebarView {
             hovered_folder: None,
             shelves_dirty: false,
             ws_menu: Rc::new(RefCell::new(None)),
+            confirm_close: Rc::new(RefCell::new(None)),
             folder_menu: Rc::new(RefCell::new(None)),
             agent_menu: Rc::new(RefCell::new(None)),
             inbox_actions: Rc::new(RefCell::new(Vec::new())),
@@ -246,6 +252,7 @@ impl SidebarView {
         active: Option<(&str, &str)>,
         worktrees: &WorktreeIndex,
         inbox: &InboxView,
+        confirm_close_ws: bool,
     ) {
         self.ensure_cx(ui.theme().is_dark());
         let bg = self.cx.tokens.sidebar;
@@ -259,7 +266,7 @@ impl SidebarView {
         // secondary click; rendered after the column so `router` is
         // free for the Focus item's navigate.
         if let Some((anchor, mid, wsid)) = self.ws_menu.borrow().clone() {
-            workspace_context_menu(ui, bridge, machine, anchor, &mid, &wsid, &mut self.cx, self.pending_nav.clone(), self.ws_menu.clone());
+            workspace_context_menu(ui, bridge, machine, anchor, &mid, &wsid, &mut self.cx, self.pending_nav.clone(), self.ws_menu.clone(), confirm_close_ws, self.confirm_close.clone());
         }
         if let Some((anchor, mid)) = self.folder_menu.borrow().clone() {
             folder_context_menu(ui, bridge, anchor, &mid, &mut self.cx, self.folder_menu.clone());
@@ -282,6 +289,9 @@ impl SidebarView {
         }
         if let Some((anchor, props)) = self.hover_card.clone() {
             agent_hover_card(ui, anchor, &props, &mut self.cx);
+        }
+        if let Some((m, wsid)) = self.confirm_close.borrow().clone() {
+            confirm_close_dialog(ui, bridge, worktrees, &mut self.cx, &m, &wsid, self.confirm_close.clone());
         }
         // Drain a context-menu navigation request now that `router` is
         // free (the item closures only record the target hash).
@@ -977,6 +987,8 @@ fn workspace_context_menu(
     cx: &mut MountCx,
     pending_nav: Rc<RefCell<Option<String>>>,
     ws_menu: Rc<RefCell<Option<(cpui::Rect, String, String)>>>,
+    confirm_close_ws: bool,
+    confirm_close: Rc<RefCell<Option<(String, String)>>>,
 ) {
     let t = cx.tokens;
     let mid = machine_id.to_string();
@@ -1085,9 +1097,31 @@ fn workspace_context_menu(
                 ui.column().h(9.0).w_fill().justify_center().children(|ui| {
                     ui.column().h(1.0).w_fill().bg(t.border);
                 });
+                // Close — canonical `requestClose`: with
+                // `confirmCloseWorkspace` on and `pane_count > 0` the
+                // workspace-close dialog opens instead of sending
+                // `workspace.close` immediately (issue #85).
+                let pane_count = bridge
+                    .snapshots
+                    .get(&mid)
+                    .and_then(|s| s.workspaces.as_deref())
+                    .and_then(|ws| {
+                        ws.iter()
+                            .find(|w| w.workspace_id.as_deref() == Some(wsid.as_str()))
+                    })
+                    .and_then(|w| w.pane_count.as_ref())
+                    .and_then(|n| n.as_f64())
+                    .unwrap_or(0.0);
                 item(ui, Some(IconName::Close), "Close", true, None, {
-                    let p = serde_json::json!({"workspace_id": wsid});
-                    Some(rpc("workspace.close", p))
+                    let p = serde_json::json!({"workspace_id": wsid.clone()});
+                    if confirm_close_ws && pane_count > 0.0 {
+                        let (m4, w4, cc) = (mid.clone(), wsid.clone(), confirm_close.clone());
+                        Some(Box::new(move || {
+                            *cc.borrow_mut() = Some((m4, w4));
+                        }))
+                    } else {
+                        Some(rpc("workspace.close", p))
+                    }
                 });
             });
     });
@@ -1844,4 +1878,126 @@ fn footer(ui: &mut Ui<'_>, view: &SidebarView, bridge: &BridgeHost, router: &mut
                 }
             });
     });
+}
+
+/// Workspace close confirmation — `WorkspaceSidebar.tsx` `confirmClose`
+/// `Dialog` (#1015, issue #85). Title "Close workspace", description
+/// quotes the workspace title and pane count, Cancel ghost +
+/// "Close workspace" destructive; confirm sends `workspace.close`.
+fn confirm_close_dialog(
+    ui: &mut Ui<'_>,
+    bridge: &BridgeHost,
+    worktrees: &WorktreeIndex,
+    cx: &mut MountCx,
+    machine_id: &str,
+    ws_id: &str,
+    state: Rc<RefCell<Option<(String, String)>>>,
+) {
+    let t = cx.tokens;
+    let ws = bridge
+        .snapshots
+        .get(machine_id)
+        .and_then(|s| s.workspaces.as_deref())
+        .and_then(|ws| ws.iter().find(|w| w.workspace_id.as_deref() == Some(ws_id)))
+        .cloned();
+    let Some(ws) = ws else {
+        // Workspace vanished (closed elsewhere) — drop the dialog.
+        *state.borrow_mut() = None;
+        return;
+    };
+    let branch = worktrees.branch(machine_id, ws_id);
+    let title = workspace_title(&ws, branch);
+    let pane_count = ws
+        .pane_count
+        .as_ref()
+        .and_then(|n| n.as_f64())
+        .unwrap_or(0.0) as usize;
+    let panes = if pane_count == 1 { "pane" } else { "panes" };
+
+    let mut cancelled = false;
+    let mut confirmed = false;
+    let st = state.clone();
+    ui.overlay(cpui::Place::Fill).children(|ui| {
+        let (_, r) = ui
+            .column()
+            .w_fill()
+            .h_fill()
+            .items_center()
+            .justify_center()
+            .bg(t.background.alpha(0.6))
+            .children_with_response(|ui| {
+                ui.column()
+                    .w(360.0)
+                    .rounded(10.0)
+                    .border(1.0, t.border)
+                    .bg(t.popover)
+                    .p(16.0)
+                    .gap(10.0)
+                    .children(|ui| {
+                        ui.text("Close workspace".to_string())
+                            .text_size(15.0)
+                            .font_medium()
+                            .text_color(t.foreground);
+                        ui.text(format!(
+                            "“{title}” still has {pane_count} {panes}. Closing it ends those sessions on the machine."
+                        ))
+                        .text_size(12.0)
+                        .text_color(t.muted_foreground);
+                        ui.row().justify_end().gap(8.0).children(|ui| {
+                            for (label, destructive, act) in [
+                                ("Cancel", false, 0u8),
+                                ("Close workspace", true, 1u8),
+                            ] {
+                                let (_, r) = ui
+                                    .row()
+                                    .h(30.0)
+                                    .px(12.0)
+                                    .items_center()
+                                    .rounded(6.0)
+                                    .when(destructive, |x| {
+                                        x.bg(t.destructive).hover(|s| s.bg(t.destructive))
+                                    })
+                                    .when(!destructive, |x| {
+                                        x.hover(|s| s.bg(t.muted))
+                                    })
+                                    .children_with_response(|ui| {
+                                        ui.text(label.to_string())
+                                            .text_size(13.0)
+                                            .text_color(if destructive {
+                                                t.destructive_foreground
+                                            } else {
+                                                t.foreground
+                                            });
+                                    });
+                                if r.hovered() {
+                                    ui.set_cursor(CursorIcon::Pointer);
+                                }
+                                if r.clicked() {
+                                    match act {
+                                        0 => cancelled = true,
+                                        _ => confirmed = true,
+                                    }
+                                }
+                            }
+                        });
+                    });
+            });
+        if r.clicked() {
+            cancelled = true;
+        }
+    });
+    let pressed = ui.input().keys.clone();
+    if pressed.contains(&Key::Escape) {
+        cancelled = true;
+    }
+    if cancelled || confirmed {
+        *st.borrow_mut() = None;
+    }
+    if confirmed {
+        let _ = bridge.rpc(
+            machine_id,
+            "workspace.close",
+            json!({"workspace_id": ws_id}),
+        );
+    }
 }
