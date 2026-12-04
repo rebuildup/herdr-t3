@@ -261,11 +261,17 @@ simplified renderings are not a reference.
     Copy workspace ID (`ui.copy_text` — the earlier "no clipboard API"
     note was stale; `pane_copy`/`terminal_host` already use it):
     Focus/Rename…/New workspace here/Copy workspace ID/Close.
+  - AgentRow context menu landed minus the organize section:
+    secondary click opens Focus (select+navigate+`pane.focus`),
+    Details… (`agent-details:{pane}`, hidden without a pane),
+    Copy pane/workspace ID. The plugin-backed organize items
+    (Restore/Settle/Snooze + unavailable reason) stay unported —
+    `InboxStore` has no view wiring yet; recorded, not faked.
 
 Still open per §1: §1.3 workspace drag-reorder +
-live organize map + AgentRow menu/hover card (connection note landed;
-`closed`→retrying leg recorded; folder context menu landed —
-Connect/Disconnect/New workspace here); §1.4
+live organize map + AgentRow hover card + organize section (connection
+note landed; `closed`→retrying leg recorded; all three sidebar context
+menus landed — folder, workspace row, agent row); §1.4
 `ContextCardTrigger` + rename/drag + ⋯ surface-row → surface-content
 wiring (agent-details wired; other kinds still pending placeholders); §1.5 pane drag-swap + `WorkspaceContextCard`;
 ⌘⌥Arrow chord verified (`pane_focus_chord` + all canonical guards). §1.6 store parity + resize-handle a11y verified + overflow
@@ -397,7 +403,7 @@ polish.
 | Workspace drag-reorder (`workspace.move`) | absent | interaction gap — record (HTML5 DnD has no CPUI equivalent yet; same class as pane drag-swap) |
 | Rename dialog / close confirm dialog | `RenameDialog` ported (workspace/tab/pane via `bridge.rename`); inline tab rename (double-click) | implemented — close-confirm dialog remains |
 | Agents shelves: bottom dock (md+) / inline (<md) — Attention/Done/Working/Idle/Snoozed/Settled `CollapsibleSectionHeader`s (chevron+label+count, persisted `herdr-t3:sidebar:agents:{section}`, attention default open), `AgentRow`s (identity glyph + context line + work-target line + meta), `ShowMoreButton` progressive disclosure, route-agent pinning | `agent_model` (`collect_agent_entries`+`partition_agents`+signature counts+route pin) + `agents_dock`/`shelf`/`agent_row` + `SidebarView` shelf persistence via `LocalStorage` | implemented — organize map is empty until the inbox plugin projection lands (recorded gap) |
-| `AgentRow` context menu + `AgentHoverCard` tooltip + organize actions (plugin-backed) | absent | L2 menu/tooltip + plugin boundary — record |
+| `AgentRow` context menu + `AgentHoverCard` tooltip + organize actions (plugin-backed) | context menu: Focus / Details… (pane-gated) / Copy pane ID / Copy workspace ID via `ui.copy_text`, canonical order minus the organize section | partial — organize section (Restore/Settle/Snooze + unavailable-reason row) unported: inbox plugin boundary not wired into the view (recorded gap); hover card remains |
 | `SidebarChromeFooter`: attention aggregate (blocked count → first blocked workspace) + Settings icon | `footer` — blocked-workspace aggregate (count badge → first blocked) + Settings row | implemented |
 
 ### 1.4 Workspace header (`WorkspaceHeader`, 52px)
