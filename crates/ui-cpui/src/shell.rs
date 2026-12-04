@@ -54,6 +54,9 @@ const PANEL_SIBLING_MIN_WIDTH: f32 = 360.0;
 const SIDEBAR_WIDTH_KEY: &str = "herdr-t3:sidebar-width";
 const SIDEBAR_OPEN_KEY: &str = "herdr-t3:sidebar-open";
 const PANEL_WIDTH_KEY: &str = "herdr-t3:right-panel-width";
+/// CPUI-owned capture-scenario key (#1015 §2.6) — names the interaction
+/// state to open once at startup; never an Electron `herdr-t3:*` key.
+const CAPTURE_ACTION_KEY: &str = "hoxay-cpui:capture-action";
 
 /// View-side shell state. Everything else is derived per frame from
 /// `BridgeHost` + `Router`, so this stays small: the machine the user
@@ -130,7 +133,7 @@ impl PanelState {
             .filter(|v| v.is_finite())
             .map(|v| v.max(PANEL_MIN_WIDTH))
             .unwrap_or(PANEL_DEFAULT_WIDTH);
-        PanelState {
+        let mut panel = PanelState {
             store,
             data: SurfaceDataHost::new(),
             cx: MountCx::new(tokens(true), true),
@@ -139,7 +142,19 @@ impl PanelState {
             panel_width,
             panel_width_saved: panel_width,
             panel_drag: None,
-        }
+        };
+        // §2.6 capture hook — `hoxay-cpui:capture-action` names an
+        // interaction state the matrix legs photograph (menus/dialogs
+        // a settled-state capture cannot reach). CPUI-owned key; the
+        // Electron leg drives the same state with real DOM clicks.
+        panel.cx.capture_action = Rc::new(RefCell::new(
+            panel
+                .store
+                .storage()
+                .get_json(CAPTURE_ACTION_KEY)
+                .and_then(|v| v.as_str().map(str::to_string)),
+        ));
+        panel
     }
 
     fn now_ms(&self) -> u64 {
@@ -148,7 +163,9 @@ impl PanelState {
 
     fn ensure_cx(&mut self, dark: bool) {
         if dark != self.cx_dark {
+            let capture_action = self.cx.capture_action.clone();
             self.cx = MountCx::new(tokens(dark), dark);
+            self.cx.capture_action = capture_action;
             self.cx_dark = dark;
         }
     }
@@ -1363,6 +1380,16 @@ fn workspace_header(
                     } else {
                         Some(more.rect())
                     };
+                }
+                // Capture-scenario hook (#1015 §2.6): the
+                // `hoxay-cpui:capture-action` ui-state key fires the
+                // same open-state a click would, anchored at the real
+                // trigger rect — consumed once, then cleared.
+                if cx.pane_menu.borrow().is_none()
+                    && cx.capture_action.borrow().as_deref() == Some("pane-menu")
+                {
+                    *cx.pane_menu.borrow_mut() = Some(more.rect());
+                    *cx.capture_action.borrow_mut() = None;
                 }
             }
             // Windows caption buttons (ADR-0042): the hidden titlebar

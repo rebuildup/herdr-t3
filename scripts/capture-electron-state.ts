@@ -26,7 +26,12 @@ const SESSION = process.env.UI_SESSION ?? "ht3cpui";
 // ELEC_VIEWPORT=WxH overrides the 1440x900 emulation (narrow legs);
 // ELEC_SELECT_WORKSPACE=<label> clicks the matching sidebar row so the
 // canvas lands on the same workspace the CPUI leg shows.
+// ELEC_ACTION=<name> performs the canonical interaction the CPUI leg
+// fires via `hoxay-cpui:capture-action` (#1015 §2.6 interaction legs) —
+// a real DOM click on the same trigger, so both legs photograph the
+// same open state.
 const UI_STATE_JSON = process.env.ELEC_UI_STATE_JSON ?? "";
+const ACTION = process.env.ELEC_ACTION ?? "";
 const [VIEW_W, VIEW_H] = (process.env.ELEC_VIEWPORT ?? "1440x900")
   .split("x")
   .map((n) => Number(n));
@@ -171,6 +176,27 @@ try {
     })()`);
     if (!clicked) throw new Error(`workspace row not found: ${SELECT_WORKSPACE}`);
     await sleep(800);
+  }
+  if (ACTION) {
+    // Real DOM click on the canonical trigger — the CPUI leg fires the
+    // identical open-state via its capture-action hook.
+    const sel =
+      ACTION === "pane-menu"
+        ? `[aria-label="Pane actions"]`
+        : ACTION === "panel-add"
+          ? `[aria-label="Add panel surface"], [aria-label="Open a surface"]`
+          : null;
+    if (!sel) throw new Error(`unknown ELEC_ACTION: ${ACTION}`);
+    const clicked = await evaluate(`(() => {
+      const el = document.querySelector(${JSON.stringify(sel)});
+      if (!el) return false;
+      el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      el.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+      el.click();
+      return true;
+    })()`);
+    if (!clicked) throw new Error(`action target not found: ${ACTION} (${sel})`);
+    await sleep(600);
   }
   await sleep(1200);
 

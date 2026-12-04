@@ -145,6 +145,12 @@ pub struct MountCx {
     /// `RightPanel` `MenuPopup` port (issue #1015). Set by the "+"
     /// trigger's click; cleared on item activation or outside press.
     pub panel_add_menu: Rc<RefCell<Option<cpui::Rect>>>,
+    /// Pending capture-scenario action (#1015 §2.6 interaction legs) —
+    /// seeded once from the `hoxay-cpui:capture-action` ui-state key.
+    /// Trigger sites compare against it and fire the same open-state a
+    /// click would (real anchor rect); cleared on fire. `None` in
+    /// stories/tests — product behavior is unchanged without the key.
+    pub capture_action: Rc<RefCell<Option<String>>>,
 }
 
 impl MountCx {
@@ -187,6 +193,7 @@ impl MountCx {
             pane_menu: Rc::new(RefCell::new(None)),
             tab_menu: None,
             panel_add_menu: Rc::new(RefCell::new(None)),
+            capture_action: Rc::new(RefCell::new(None)),
         }
     }
 }

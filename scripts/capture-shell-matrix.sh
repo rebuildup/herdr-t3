@@ -223,6 +223,7 @@ mutate_overflow() {
 }
 mutate_narrow() { :; }
 mutate_multi_machine() { :; }
+mutate_pane_menu() { :; }
 
 spec_single()     { SPEC_SET='{}'; }
 spec_sidebar_closed() {
@@ -269,6 +270,12 @@ spec_zoomed()     { SPEC_SET='{}'; }
 spec_overflow()   { SPEC_SET='{}'; }
 spec_narrow()     { SPEC_SET='{}'; }
 spec_multi_machine() { SPEC_SET='{}'; }
+spec_pane_menu() {
+  # Interaction leg (#1015 §2.6): the ⋯ pane-actions DropdownMenu open.
+  # CPUI fires it via the capture-action hook; the Electron leg clicks
+  # `[aria-label="Pane actions"]` (ELEC_ACTION).
+  SPEC_SET='{"hoxay-cpui:capture-action": "pane-menu"}'
+}
 
 # Scenario function names use underscores (bash identifiers cannot
 # contain the dashes used in scenario/shot names).
@@ -293,6 +300,7 @@ run_leg() { # $1 = scenario name (dashes ok), $2 = underscored fn suffix
   ELEC_CDP_PORT="$CDP_PORT" \
   HERDR_T3_CDP_PROFILE="$ELECTRON_PROFILE" \
   ELEC_SELECT_WORKSPACE="$SC_SELECT_WS" \
+  ELEC_ACTION="${SC_ACTION:-}" \
   UI_SESSION="$SESSION" \
   HERDR_SOCKET="$SOCK" \
   HERDR_VERIFY_SESSION="$SESSION" \
@@ -312,6 +320,7 @@ SCENARIOS_ALL=(
   "overflow"
   "narrow"
   "multi-machine"
+  "pane-menu"
 )
 
 if [[ $# -gt 0 ]]; then
@@ -321,10 +330,11 @@ else
 fi
 
 for sc in "${SCENARIOS[@]}"; do
-  # Per-scenario viewport/state knobs.
-  SC_WIN="1440x900"; SC_VIEWPORT="1440x900"; SC_SELECT_WS="ui-a"
+  # Per-scenario viewport/state/action knobs.
+  SC_WIN="1440x900"; SC_VIEWPORT="1440x900"; SC_SELECT_WS="ui-a"; SC_ACTION=""
   case "$sc" in
     narrow) SC_WIN="900x640"; SC_VIEWPORT="900x640" ;;
+    pane-menu) SC_ACTION="pane-menu" ;;
   esac
   # multi-machine runs last in the default order; it needs the bridge
   # restarted after endpoints.json appears.
