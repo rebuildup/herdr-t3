@@ -8,7 +8,6 @@ import { useEffect, useRef, useState, type DragEvent } from "react";
 import { cn } from "~/lib/utils";
 import { isEditableTarget, isMacPlatform } from "~/lib/shortcuts";
 import { PaneTerminal } from "~/components/PaneTerminal";
-import { PaneDetailsDialog } from "~/components/PaneDetailsDialog";
 import { PaneMessageDialog } from "~/components/PaneMessageDialog";
 import { PaneCopyDialog } from "~/components/PaneCopyDialog";
 import {
@@ -27,6 +26,7 @@ import {
 import { focusPaneTerminal } from "~/lib/focusHandoff";
 import type { PaneInfo, PaneLayoutSnapshot } from "../../shared/protocol";
 import { useRouteWorkspace } from "./view";
+import { openSurface } from "./rightPanelStore";
 import { resolveCanvasSession } from "./canvasState";
 import {
   callRpc,
@@ -233,7 +233,6 @@ export function WorkspaceCanvas() {
   // below so hook order stays stable across renders.
   const [paneDragId, setPaneDragId] = useState<string | null>(null);
   const [paneDropId, setPaneDropId] = useState<string | null>(null);
-  const [detailsPane, setDetailsPane] = useState<PaneInfo | null>(null);
   const [messagePane, setMessagePane] = useState<PaneInfo | null>(null);
   const [copyPane, setCopyPane] = useState<PaneInfo | null>(null);
   // Context card (issue #390): the inline card positions inside this
@@ -241,6 +240,15 @@ export function WorkspaceCanvas() {
   const canvasAreaRef = useRef<HTMLDivElement>(null);
   const branch = useWorkspaceBranch(machine, workspace?.workspace_id ?? "");
   const machines = machineListOf(bridge);
+  // Issue #922: pane "Details…" opens the docked agent-details surface
+  // (same scope key the right panel uses) instead of the dialog.
+  const panelScope = `${machine}\n${workspace?.workspace_id ?? ""}`;
+  const openAgentDetails = (pane: PaneInfo) =>
+    openSurface(panelScope, {
+      id: `agent-details:${pane.pane_id}`,
+      kind: "agent-details",
+      paneId: pane.pane_id,
+    });
   const focusedPaneId = focusedPane?.pane_id ?? layout?.focused_pane_id ?? null;
 
   // Operator role vs pane focus (issue #584): `operatorPaneId` is the one
@@ -538,7 +546,7 @@ export function WorkspaceCanvas() {
               void callRpc(machine, "pane.focus", { pane_id: paneView.pane.pane_id })
             }
             onOperator={() => grantOperator(paneView.pane.pane_id)}
-            onDetails={() => setDetailsPane(paneView.pane)}
+            onDetails={() => openAgentDetails(paneView.pane)}
             onCopy={() => setCopyPane(paneView.pane)}
             dnd={paneDnd(paneView.pane)}
           />
@@ -557,15 +565,10 @@ export function WorkspaceCanvas() {
             onPrompt={
               focusedPane.agent ? () => setMessagePane(focusedPane) : undefined
             }
-            onDetails={() => setDetailsPane(focusedPane)}
+            onDetails={() => openAgentDetails(focusedPane)}
           />
         ) : null}
       </div>
-      <PaneDetailsDialog
-        pane={detailsPane}
-        machine={machine}
-        onClose={() => setDetailsPane(null)}
-      />
       <PaneMessageDialog
         pane={messagePane}
         machine={machine}

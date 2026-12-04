@@ -67,7 +67,6 @@ import { useRouteWorkspace } from "./view";
 import { callRpc } from "./bridge";
 import { useWorkspaceBranch } from "./worktrees";
 import { PaneMessageDialog } from "~/components/PaneMessageDialog";
-import { PaneDetailsDialog } from "~/components/PaneDetailsDialog";
 import { ContextCardTrigger } from "./PaneContextCard";
 import { openSurface, RIGHT_PANEL_NARROW_QUERY, useRightPanelState, type RightPanelSurface } from "./rightPanelStore";
 import { RenameDialog, type RenameTarget } from "~/components/RenameDialog";
@@ -77,7 +76,7 @@ export function WorkspaceHeader() {
   const { workspace, tabs, activeTab, tabPanes, layout, focusedPane } = view;
   const [rename, setRename] = useState<RenameTarget | null>(null);
   const [messagePane, setMessagePane] = useState<PaneInfo | null>(null);
-  const [detailsPane, setDetailsPane] = useState<PaneInfo | null>(null);
+
   // Tab rename state stays here (not inside TabStrip) because the pane
   // actions overflow menu can start a rename on the active tab too.
   const [renamingTab, setRenamingTab] = useState<string | null>(null);
@@ -378,7 +377,14 @@ export function WorkspaceHeader() {
                 {focusedPane?.agent ? "Prompt agent…" : "Send text to pane…"}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => focusedPane && setDetailsPane(focusedPane)}
+                onClick={() =>
+                  focusedPane &&
+                  openPanelSurface({
+                    id: `agent-details:${focusedPane.pane_id}`,
+                    kind: "agent-details",
+                    paneId: focusedPane.pane_id,
+                  })
+                }
                 disabled={!focusedPane}
               >
                 <InfoIcon /> Details…
@@ -494,11 +500,6 @@ export function WorkspaceHeader() {
         pane={messagePane}
         machine={machine}
         onClose={() => setMessagePane(null)}
-      />
-      <PaneDetailsDialog
-        pane={detailsPane}
-        machine={machine}
-        onClose={() => setDetailsPane(null)}
       />
     </>
   );

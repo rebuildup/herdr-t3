@@ -89,6 +89,7 @@ import {
 import { workspaceTitle } from "~/lib/workspace";
 import { moveInsertIndex } from "~/lib/reorder";
 import { awaitingFirstSnapshots, machineStale, useRouteWorkspace } from "./view";
+import { openSurface } from "./rightPanelStore";
 import {
   callRpc,
   machineListOf,
@@ -449,7 +450,20 @@ export function WorkspaceSidebarBody({ settingsOpen }: { settingsOpen: boolean }
             inboxState?.status.kind === "unavailable" ? inboxState.status.reason : undefined
           }
           snoozedUntil={organizeRecord?.until}
-          onDetails={(e, p) => setAgentDetails({ machine: e.machine.id, pane: p })}
+          onDetails={(e, p) => {
+            // Issue #922: local-machine rows dock the agent-details
+            // surface in that workspace's panel scope; remote machines
+            // keep the dialog (no cross-machine panel scope exists).
+            if (e.machine.id === routeMachine) {
+              openSurface(`${e.machine.id}\n${p.workspace_id}`, {
+                id: `agent-details:${p.pane_id}`,
+                kind: "agent-details",
+                paneId: p.pane_id,
+              });
+            } else {
+              setAgentDetails({ machine: e.machine.id, pane: p });
+            }
+          }}
           onOrganize={organizeAgent}
         />
       </li>
