@@ -248,10 +248,20 @@ simplified renderings are not a reference.
     layout.focused_pane_id)` across all panes, then `view.focusedPane`,
     no `snapshot.focused_pane_id` fallback — and feeds the panel "+"
     menu, the panel surface scope and the ⋯ pane-actions menu.
+  - §1.3 machine-folder context menu landed: secondary click on a
+    `MachineFolderHeader` opens Connect (`machine_connect` client
+    frame, offline only) / Disconnect (`machine_disconnect`, new
+    `BridgeHost` method) / "New workspace here"
+    (`workspace.create`+`focus`) — canonical
+    `WorkspaceSidebar.tsx` `ContextMenu`; item icons Wifi/WifiOff/Edit
+    approximate UnplugIcon/SquarePenIcon (cpui-icons has neither).
+    `newWorkspace`'s `ensureMachine`+`navigate("#/")` tail approximated
+    by the existing folder "+" RPC path (recorded).
 
-Still open per §1: §1.3 folder context menu + workspace drag-reorder +
+Still open per §1: §1.3 workspace drag-reorder +
 live organize map + AgentRow menu/hover card (connection note landed;
-`closed`→retrying leg recorded); §1.4
+`closed`→retrying leg recorded; folder context menu landed —
+Connect/Disconnect/New workspace here); §1.4
 `ContextCardTrigger` + rename/drag + ⋯ surface-row → surface-content
 wiring (agent-details wired; other kinds still pending placeholders); §1.5 pane drag-swap + `WorkspaceContextCard`;
 ⌘⌥Arrow chord verified (`pane_focus_chord` + all canonical guards). §1.6 store parity + resize-handle a11y verified + overflow
@@ -378,7 +388,7 @@ polish.
 | Fixed header: search `SidebarInput` (type=search, Escape clears, X clear button) + `SidebarHeaderIconButton` "New workspace" (SquarePen icon) + hairline | `search_block` — `ui.text_input` search (clearable) + 28px new-workspace `icon` button (online→local→first target) + hairline | implemented — Escape-clear/X-clear glyph and type=search semantics approximated by `clearable` |
 | Connection note (`Connecting to herdr…` / `Bridge disconnected — retrying…`) | `!bridge_ready()` → "Connecting to herdr…" at canonical metrics (`px-2 py-2 text-2xs sidebar-muted-foreground`) | implemented — the `closed`→"retrying" leg needs hub connection-state (recorded gap) |
 | Empty states: `No workspaces found` (search), `No workspaces yet` + CTA (bridge open, snapshots settled) | `center_note` "No workspaces found" + `empty_state` "No workspaces yet" with bordered New-workspace CTA (`snapshots_pending` gate) | implemented |
-| Workspace list: **flat** when ≤1 machine or searching; **machine folder groups** when >1 machine (folder header: Monitor/WifiOff icon + label + count + chevron, collapse toggle, hover "+" new-workspace, context menu Connect/Disconnect/New workspace here) | `grouped = !searching && machines.len() > 1`; `folder_header` — Monitor/WifiOff + label + count + chevron + collapse toggle + hover "+" | implemented — folder context menu (Connect/Disconnect/New workspace here) remains a recorded gap; "+" hit-target folded into row |
+| Workspace list: **flat** when ≤1 machine or searching; **machine folder groups** when >1 machine (folder header: Monitor/WifiOff icon + label + count + chevron, collapse toggle, hover "+" new-workspace, context menu Connect/Disconnect/New workspace here) | `grouped = !searching && machines.len() > 1`; `folder_header` — Monitor/WifiOff + label + count + chevron + collapse toggle + hover "+" + secondary-click `folder_context_menu` (Connect→`machine_connect` when offline / Disconnect→`machine_disconnect` otherwise, "New workspace here"→`workspace.create`+`focus`; item icons Wifi/WifiOff/Edit — Unplug/SquarePen approximations) | implemented — "+" hit-target folded into row |
 | `WorkspaceRow`: two-line row — `AgentIdentityIcon` sm + title (`workspaceTitle` incl. branch) + meta (`branch · {t}t · {p}p · machine label` on flat rows); active = `bg-sidebar-row-active` + medium + light ring; click → `selectWorkspace` + focus handoff; context menu (Focus/Rename/New workspace here/Copy ID/Close) | two-line row + status icon + meta; click → select+navigate; context menu (Focus/New-workspace-here/Rename…/Close) | implemented — Copy workspace ID remains (no public clipboard-write API); Rename… opens RenameDialog |
 | Workspace drag-reorder (`workspace.move`) | absent | interaction gap — record (HTML5 DnD has no CPUI equivalent yet; same class as pane drag-swap) |
 | Rename dialog / close confirm dialog | `RenameDialog` ported (workspace/tab/pane via `bridge.rename`); inline tab rename (double-click) | implemented — close-confirm dialog remains |

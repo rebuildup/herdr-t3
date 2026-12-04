@@ -725,6 +725,16 @@ impl BridgeHost {
         }));
     }
 
+    /// `machine_disconnect` client frame — canonical
+    /// `machineDisconnect` (`src/lib/api.ts`); the hub drops the
+    /// machine's session and summary snapshot.
+    pub fn machine_disconnect(&self, machine: &str) {
+        let _ = self.send_client_frame(json!({
+            "type": "machine_disconnect",
+            "machine": machine,
+        }));
+    }
+
     /// `tab.focus` for the content tab strip.
     pub fn focus_tab(&self, machine: &str, tab_id: &str) {
         let _ = self.rpc(machine, "tab.focus", json!({ "tab_id": tab_id }));

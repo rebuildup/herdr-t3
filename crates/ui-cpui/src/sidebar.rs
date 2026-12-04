@@ -155,6 +155,9 @@ pub struct SidebarView {
     /// `Rc<RefCell>` so the trigger, the dismiss overlay and the item
     /// closures all share one open-state without `&mut` borrow chains.
     ws_menu: Rc<RefCell<Option<(cpui::Rect, String, String)>>>,
+    /// Machine-folder context-menu anchor + machine id while open —
+    /// the `MachineFolderHeader` `ContextMenu` port (#1015).
+    folder_menu: Rc<RefCell<Option<(cpui::Rect, String)>>>,
     /// Hash a context-menu item asked to navigate to — drained by
     /// `render` after the menu so the `&mut Router` stays out of the
     /// `FnOnce` item closures. `Rc<RefCell>` lets the item closures
@@ -185,6 +188,7 @@ impl SidebarView {
             hovered_folder: None,
             shelves_dirty: false,
             ws_menu: Rc::new(RefCell::new(None)),
+            folder_menu: Rc::new(RefCell::new(None)),
             pending_nav: Rc::new(RefCell::new(None)),
             cx: MountCx::new(tokens(true), true),
             cx_dark: true,
@@ -229,6 +233,9 @@ impl SidebarView {
         // free for the Focus item's navigate.
         if let Some((anchor, mid, wsid)) = self.ws_menu.borrow().clone() {
             workspace_context_menu(ui, bridge, machine, anchor, &mid, &wsid, &mut self.cx, self.pending_nav.clone(), self.ws_menu.clone());
+        }
+        if let Some((anchor, mid)) = self.folder_menu.borrow().clone() {
+            folder_context_menu(ui, bridge, anchor, &mid, &mut self.cx, self.folder_menu.clone());
         }
         // Drain a context-menu navigation request now that `router` is
         // free (the item closures only record the target hash).
@@ -640,7 +647,8 @@ fn empty_state(
 /* --------------------------- machine folder ---------------------------- */
 
 /// `MachineFolderHeader` — disclosure row; hover "+" opens a new
-/// workspace on that machine. Context menu is a recorded gap.
+/// workspace on that machine; secondary click opens the folder
+/// `ContextMenu` (#1015).
 fn folder_header(
     ui: &mut Ui<'_>,
     view: &mut SidebarView,
@@ -704,10 +712,114 @@ fn folder_header(
     if response.clicked() {
         view.collapsed.insert(id.clone(), !collapsed);
     }
+    // `ContextMenuTrigger` — right-click opens the folder context menu
+    // anchored at the header row (#1015 parity with
+    // `MachineFolderHeader`).
+    if response.secondary_clicked() {
+        *view.folder_menu.borrow_mut() = Some((response.rect(), id.clone()));
+    }
     // "+" affordance hit target is folded into the row — canonical opens
     // `newWorkspace` on that machine; approximated by row click on the
     // plus region is not separable in this pass (recorded diff).
     let _ = bridge;
+}
+
+/// Machine-folder `ContextMenu` — right-click on a `MachineFolderHeader`
+/// (#1015 parity with `WorkspaceSidebar.tsx`): Connect when the machine
+/// is offline (`machine_connect` client frame), Disconnect otherwise
+/// (`machine_disconnect`), plus "New workspace here"
+/// (`workspace.create` + `focus` — canonical `newWorkspaceOn`;
+/// `ensureMachine`+`navigate("#/")` approximated by the existing folder
+/// "+" path). Anchored below the header, `align=Start`, light-dismiss.
+fn folder_context_menu(
+    ui: &mut Ui<'_>,
+    bridge: &BridgeHost,
+    anchor: cpui::Rect,
+    machine_id: &str,
+    cx: &mut MountCx,
+    folder_menu: Rc<RefCell<Option<(cpui::Rect, String)>>>,
+) {
+    let t = cx.tokens;
+    let machine = machine_id.to_string();
+    let offline = bridge
+        .machines
+        .iter()
+        .find(|m| mid(m) == machine)
+        .map(|m| {
+            !matches!(
+                m.status.as_deref(),
+                Some("online") | Some("connecting")
+            )
+        })
+        .unwrap_or(false);
+
+    let fm = folder_menu.clone();
+    ui.overlay(cpui::Place::Fill).children(|ui| {
+        let (_, r) = ui.column().w_fill().h_fill().children_with_response(|_| {});
+        if r.clicked() {
+            *fm.borrow_mut() = None;
+        }
+    });
+    ui.overlay(cpui::Place::Anchored {
+        anchor,
+        side: cpui::Side::Bottom,
+        align: cpui::Align::Start,
+    })
+    .children(|ui| {
+        ui.column()
+            .w(200.0)
+            .rounded(8.0)
+            .border(1.0, t.border)
+            .bg(t.popover)
+            .p(4.0)
+            .children(|ui| {
+                let item = |ui: &mut Ui<'_>,
+                            icon_name: Option<IconName>,
+                            label: &str,
+                            on_click: Box<dyn FnOnce()>| {
+                    let (_, r) = ui
+                        .row()
+                        .min_h(28.0)
+                        .w_fill()
+                        .px(8.0)
+                        .items_center()
+                        .gap(8.0)
+                        .rounded(4.0)
+                        .hover(|s| s.bg(t.muted))
+                        .children_with_response(|ui| {
+                            if let Some(name) = icon_name {
+                                icon(ui, name, 14.0, t.muted_foreground);
+                            }
+                            ui.text(label.to_string())
+                                .text_size(13.0)
+                                .text_color(t.foreground);
+                        });
+                    if r.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    if r.clicked() {
+                        on_click();
+                        *folder_menu.borrow_mut() = None;
+                    }
+                };
+
+                if offline {
+                    let m = machine.clone();
+                    item(ui, Some(IconName::Wifi), "Connect", Box::new(move || {
+                        bridge.machine_connect(&m);
+                    }));
+                } else {
+                    let m = machine.clone();
+                    item(ui, Some(IconName::WifiOff), "Disconnect", Box::new(move || {
+                        bridge.machine_disconnect(&m);
+                    }));
+                }
+                let m = machine.clone();
+                item(ui, Some(IconName::Edit), "New workspace here", Box::new(move || {
+                    let _ = bridge.rpc(&m, "workspace.create", json!({ "focus": true }));
+                }));
+            });
+    });
 }
 
 /* ---------------------------- workspace row ---------------------------- */
