@@ -227,10 +227,11 @@ simplified renderings are not a reference.
     — cpui text has no max-width, same recorded diff as tab_strip),
     close affordance always painted at `icon-xs` 24px/12px per the
     tab_strip hover-gating convention, "+"/"Hide panel" resized to
-    `icon-xs` 24px boxes, strip paddings `pl-2 pr-1.5 gap-1`. Overflow
-    chevrons, tab drag-reorder and horizontal scrolling remain open —
-    cpui `ui.scroll` is vertical-only (recorded diff, same class as
-    the workspace TabStrip).
+    `icon-xs` 24px boxes, strip paddings `pl-2 pr-1.5 gap-1`.
+    Horizontal scrolling landed via `ui.scroll().flex_row()` (cpui
+    0.1.2 scroll areas go horizontal after `flex_row`); overflow
+    chevrons, scrollIntoView, tab drag-reorder and the × hover-reveal
+    gating remain open.
   - Workspace-header ⋯ menu parity pass (review findings, fixes
     landed in the working tree): "Focus next pane" now resolves
     `nextPaneInReadingOrder(tabPanes, layout, focusedPane)` and calls
@@ -390,12 +391,14 @@ largely ported (⋯ dropdown with icons, all four context menus with
 icons + clipboard items, RenameDialog + inline tab rename,
 PaneMessageDialog/PaneCopyDialog, canvas session states, agent hover
 card, focused-pane `PaneStatusDetail` tooltip, connection-note
-`closed`→"retrying" leg via `bridge_connection`); remaining: inbox
-organize wiring (live organize map + agent menu organize section),
-`WorkspaceContextCard`/`PaneContextCard`
-(L3 composites — trigger landed), drag interactions (workspace/tab/pane
-reorder+swap — no CPUI DnD primitive), overflow chevrons
-(vertical-only scroll), remaining surface contents, detail polish.
+`closed`→"retrying" leg via `bridge_connection`); horizontal
+scrolling landed on both tab strips (`ui.scroll().flex_row()`);
+remaining: inbox organize wiring (live organize map + agent menu
+organize section), `WorkspaceContextCard`/`PaneContextCard`
+(L3 composites — trigger landed), drag interactions
+(workspace/tab/pane reorder+swap — no CPUI DnD primitive), overflow
+chevrons + scrollIntoView (no public scroll-offset API), remaining
+surface contents, detail polish.
 
 ## 1. Region inventory — canonical vs CPUI product path
 
@@ -437,7 +440,7 @@ reorder+swap — no CPUI DnD primitive), overflow chevrons
 | Canonical | CPUI today | Verdict |
 | --- | --- | --- |
 | `WorkspaceBreadcrumb` machine › `workspaceTitle · branch` (MiddleTruncate) | breadcrumb row — machine label › `workspace_title(ws, branch)` with truncate | implemented — `N.` prefix invention removed |
-| `TabStrip`: hairline + horizontal scroller (overflow fade + chevrons), tab pills (`AgentIdentityIcon` + label, selected = accent+inset ring, hover-reveal × close on inactive / always on active), drag-reorder, context menu, "+" new-tab `HeaderIconButton`, inline rename | pills + close (active always, inactive on hover via `MountCx::tab_hover`, 24px slot keeps width stable) + "+" + context menu + inline rename (double-click) | implemented — drag-reorder, scroller overflow fade/chevrons remain gaps; hover × has a one-frame reveal lag |
+| `TabStrip`: hairline + horizontal scroller (overflow fade + chevrons), tab pills (`AgentIdentityIcon` + label, selected = accent+inset ring, hover-reveal × close on inactive / always on active), drag-reorder, context menu, "+" new-tab `HeaderIconButton`, inline rename | pills + close (active always, inactive on hover via `MountCx::tab_hover`, 24px slot keeps width stable) + "+" + context menu + inline rename (double-click); pill row is `ui.scroll().flex_row()` — real horizontal scroll/scrollbar | implemented — drag-reorder, overflow fade/chevrons, scrollIntoView remain gaps (no public scroll-offset API); hover × has a one-frame reveal lag |
 | Focused-pane summary (`title · agent` + `AgentStatusBadge`, tooltip `PaneStatusDetail`) | `paneTitle · agent` (title truncate, agent `max-w-28` clip) + `render_badge` gated on `known_agent_status`, `max-w-48`, hidden <768px + hover `pane_status_tooltip` (status label · agent / display_agent / state_labels / cwd, `max-w-64` bottom-anchored) | implemented — immediate-show + solid surface approximations recorded |
 | Zoomed → "Zoomed" secondary button (`pane.zoom` toggle) | compact secondary button wired to `pane.zoom` | implemented |
 | Split right/down direct icon buttons (sm+, `disabled={!focusedPane}`) | Compare/SingleColumn `header_icon_button`s wired to `pane.split`, always rendered ≥640px with canonical `disabled:opacity-50` no-click treatment when no pane is focused | implemented — icon variants (Columns2/Rows2) + `HeaderIconButton` bottom tooltips are approximations/gaps |
@@ -463,7 +466,7 @@ reorder+swap — no CPUI DnD primitive), overflow chevrons
 | --- | --- | --- |
 | Store: `isOpen` + surfaces + active, persisted `herdr-t3:right-panel:v1`, scope `machine\nworkspace` | `right_panel.rs` port — audited line-by-line vs `rightPanelStore.ts`: `isSurface` validation (all 17 kinds), persisted-read fallback (`activeSurfaceId`→first surface, strict `isOpen===true`), scope deletion on empty+closed, and all ops (`openSurface` in-place refresh, `toggleSurface`, `activateSurface` opens panel, `closeSurface` neighbor-at-index, `closeOtherSurfaces`, `closeAllSurfaces`, `setPanelOpen`, clamped `moveSurface`) match | verified parity |
 | Panel renders when `isOpen` **even with zero surfaces** → `PanelEmptyState` "Open a surface" launcher | renders on `is_open` always; zero surfaces → `panel_empty_state` launcher rows (canonical 17-action order) | implemented |
-| Tab bar = 52px row: scrollable chip tabs (`h-6` chips, icon+`max-w-36 truncate` title, active accent+ring, × `icon-xs`), overflow chevrons, "+" add `Menu` (17 surfaces, git/agent-details pane-scoped + disabled), "Hide panel" `icon-xs` | 52px tab bar — canonical chip metrics (h-6, pl-1/pr-1.5, gap-0.5, inner px-1.5 py-0.5, icon 14, title 12px max-w-36 clip, × 24px/12px always painted per tab_strip convention), "+"/hide 24px `icon-xs` boxes, canonical paddings; "+" `panel_add_menu` (17-order, anchored, light-dismiss) + "Hide panel" `SidebarCollapsed` glyph | implemented — horizontal scroll/overflow chevrons + tab drag-reorder + × hover-reveal gating remain (cpui scroll is vertical-only; recorded diffs) |
+| Tab bar = 52px row: scrollable chip tabs (`h-6` chips, icon+`max-w-36 truncate` title, active accent+ring, × `icon-xs`), overflow chevrons, "+" add `Menu` (17 surfaces, git/agent-details pane-scoped + disabled), "Hide panel" `icon-xs` | 52px tab bar — canonical chip metrics (h-6, pl-1/pr-1.5, gap-0.5, inner px-1.5 py-0.5, icon 14, title 12px max-w-36 clip, × 24px/12px always painted per tab_strip convention), "+"/hide 24px `icon-xs` boxes, canonical paddings; "+" `panel_add_menu` (17-order, anchored, light-dismiss) + "Hide panel" `SidebarCollapsed` glyph | implemented — chip strip is `ui.scroll().flex_row()` (horizontal scroll landed); overflow chevrons + active-tab scrollIntoView + tab drag-reorder + × hover-reveal gating remain (no public scroll-offset API; recorded diffs) |
 | All surfaces stay mounted (hidden inactive) — scroll/selection survives | data pumps stay live for every open surface; only the active surface paints | implemented |
 | `ownsDesktopTitleBar` on Electron wide → drag region + WCO inset + fixed controls strip | n/a decision needed for CPUI window chrome (L1a) | contract decision — record |
 | Narrow sheet mode (`max-width: 980px`) | deferred divergence already recorded | keep recorded |
