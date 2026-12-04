@@ -2457,9 +2457,11 @@ fn header_icon_button(
 
 /// `TabStrip` — hairline-separated scroller of workspace tab pills:
 /// `AgentIdentityIcon sm` + label, selected = accent fill + medium +
-/// ring, close × on the active tab, trailing "+" new-tab button.
-/// Drag-reorder, inline rename, context menus, overflow fade/chevrons
-/// and inactive-tab hover-reveal are recorded gaps.
+/// ring, hover-reveal close ×, trailing "+" new-tab button.
+/// Drag-reorder, inline rename (double-click), context menus and
+/// overflow fade/chevrons are recorded gaps; the × close reveals on
+/// the active tab always and on hover for inactive tabs via
+/// `MountCx::tab_hover` (one-frame lag, recorded approximation).
 fn tab_strip(
     ui: &mut Ui<'_>,
     bridge: &BridgeHost,
@@ -2477,6 +2479,10 @@ fn tab_strip(
     // Inline-rename target (`TabStrip` double-click → `ui.text_input`
     // swap). Read once per frame; `tab_id` match drives the swap.
     let renaming_tab = bridge.tab_rename.borrow().clone();
+    // Canonical × reveal state from last frame's hover (`group-hover`
+    // equivalent) — `take` resets so a pointer leaving all pills
+    // clears it; each pill re-publishes below when hovered.
+    let hovered_tab = cx.tab_hover.take();
     // Canonical TabStrip root is `flex-1` — it absorbs the header's
     // free width so the focused-pane summary and ⋯/split action cluster
     // sit at the right edge, not packed against the tabs.
@@ -2575,10 +2581,14 @@ fn tab_strip(
                                     } else {
                                         theme.muted_foreground
                                     });
-                                // Close affordance — canonical reveals on the
-                                // active tab and on hover elsewhere; the
-                                // hover-reveal leg is a recorded gap.
-                                if selected {
+                                // Close affordance — canonical reveals on
+                                // the active tab always and on hover for
+                                // inactive tabs; the 24px slot stays
+                                // mounted (spacer when hidden) so pill
+                                // width doesn't jump.
+                                let show_close =
+                                    selected || hovered_tab.as_deref() == Some(tab_id.as_str());
+                                if show_close {
                                     let (_, close) = ui
                                         .row()
                                         .w(24.0)
@@ -2600,6 +2610,8 @@ fn tab_strip(
                                             serde_json::json!({ "tab_id": tid }),
                                         );
                                     }
+                                } else {
+                                    ui.row().w(24.0).h(24.0);
                                 }
                             });
                         let (_, pill_response) = pill;
@@ -2621,6 +2633,11 @@ fn tab_strip(
                         if pill_response.double_clicked() {
                             *bridge.tab_rename_draft.borrow_mut() = label.clone();
                             *bridge.tab_rename.borrow_mut() = Some(tab_id.clone());
+                        }
+                        // Publish this frame's hover for next frame's
+                        // × reveal (see `hovered_tab` above).
+                        if pill_response.hovered() {
+                            cx.tab_hover = Some(tab_id.clone());
                         }
                     }
                 });
