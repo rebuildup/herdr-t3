@@ -4,11 +4,11 @@
   "issue": 938,
   "gate": "L1d",
   "session": "hox938win",
-  "workspace_id": "w3",
-  "pane_id": "w3:p1",
-  "git_sha": "2f9ed67",
-  "elapsed_ms": 8097,
-  "frames_driven": 105,
+  "workspace_id": "w4",
+  "pane_id": "w4:p1",
+  "git_sha": "45af5d4",
+  "elapsed_ms": 11380,
+  "frames_driven": 124,
   "window": {
     "logical": [
       1000.0,
@@ -106,6 +106,20 @@
       }
     },
     {
+      "name": "link.hover-activate",
+      "status": "pass",
+      "detail": {
+        "resolve_sent": true,
+        "regions_installed": true,
+        "activate_sent": true,
+        "opener_fired": true,
+        "cell": {
+          "x": 532.671875,
+          "y": 123.75390625
+        }
+      }
+    },
+    {
       "name": "ime.preedit",
       "status": "pass",
       "detail": {
@@ -113,7 +127,7 @@
         "preedit_updated": "あい",
         "ime_anchor": {
           "x": 133.59375,
-          "y": 55.78125,
+          "y": 83.671875,
           "w": 112.5,
           "h": 27.890625
         },
@@ -131,7 +145,7 @@
           {
             "type": "terminal_scroll",
             "machine": "local",
-            "paneId": "w3:p1",
+            "paneId": "w4:p1",
             "direction": "up",
             "lines": 6,
             "modifiers": 0,
@@ -141,7 +155,7 @@
           {
             "type": "terminal_scroll",
             "machine": "local",
-            "paneId": "w3:p1",
+            "paneId": "w4:p1",
             "direction": "up",
             "lines": 6,
             "modifiers": 0,
@@ -151,7 +165,7 @@
           {
             "type": "terminal_scroll",
             "machine": "local",
-            "paneId": "w3:p1",
+            "paneId": "w4:p1",
             "direction": "down",
             "lines": 6,
             "modifiers": 0,
@@ -161,7 +175,7 @@
           {
             "type": "terminal_scroll",
             "machine": "local",
-            "paneId": "w3:p1",
+            "paneId": "w4:p1",
             "direction": "down",
             "lines": 6,
             "modifiers": 0,
@@ -187,14 +201,14 @@
           {
             "type": "terminal_resize",
             "machine": "local",
-            "paneId": "w3:p1",
+            "paneId": "w4:p1",
             "cols": 103,
             "rows": 45
           },
           {
             "type": "terminal_resize",
             "machine": "local",
-            "paneId": "w3:p1",
+            "paneId": "w4:p1",
             "cols": 63,
             "rows": 29
           }
@@ -206,11 +220,11 @@
       "name": "attach.inbound",
       "status": "pass",
       "detail": {
-        "terminal_data_frames": 26,
-        "delivery_bytes": 14159,
+        "terminal_data_frames": 29,
+        "delivery_bytes": 14551,
         "attach_count": 1,
         "surface": {
-          "text_ops_painted": 4695,
+          "text_ops_painted": 5817,
           "frame_ops": {
             "text": 92,
             "overlay": 2
