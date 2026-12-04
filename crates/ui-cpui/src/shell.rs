@@ -650,6 +650,14 @@ impl ShellView {
                 );
             }
         });
+        // `⋯` pane-actions dropdown — anchored below the trigger's rect
+        // (`align="end"`). Reads the transient `MountCx::pane_menu` the
+        // trigger set on click. Rendered before the `self.panel`/`bridge`
+        // mutable uses below so the `panel`/`snapshot` borrows stay
+        // sequential (NLL).
+        if let Some(anchor) = panel.cx.pane_menu {
+            pane_actions_menu(ui, bridge, &machine, snapshot, route_workspace.as_deref(), anchor, &mut panel.cx);
+        }
         // Sidebar shelf-expansion writes persist through the single
         // storage owner (`LocalStorage` rewrites the whole document).
         for (key, expanded) in self.sidebar_view.take_shelf_writes() {
@@ -1018,6 +1026,13 @@ fn workspace_header(
                 if more.hovered() {
                     ui.set_cursor(CursorIcon::Pointer);
                 }
+                if more.clicked() {
+                    cx.pane_menu = if cx.pane_menu.is_some() {
+                        None
+                    } else {
+                        Some(more.rect())
+                    };
+                }
             }
             // Windows caption buttons (ADR-0042): the hidden titlebar
             // (`HiddenOverlay`) leaves Windows drawing no min/max/close,
@@ -1025,6 +1040,87 @@ fn workspace_header(
             #[cfg(windows)]
             caption_buttons(ui);
         });
+}
+
+/// `⋯` pane-actions `DropdownMenu` — the RPC-backed subset of the
+/// canonical `WorkspaceHeader` menu (Split right/down, Swap pane,
+/// Focus next pane, Close pane, Zoom/Unzoom). Rename/prompt/panel-
+/// surface items depend on features not yet ported and are a recorded
+/// gap. Anchored `side=Bottom, align=End` below the trigger rect.
+fn pane_actions_menu(
+    ui: &mut Ui<'_>,
+    bridge: &BridgeHost,
+    machine: &str,
+    snapshot: Option<&SessionSnapshot>,
+    workspace_id: Option<&str>,
+    anchor: cpui::Rect,
+    cx: &mut MountCx,
+) {
+    let view = derive_workspace(snapshot, workspace_id);
+    let focused = view.focused_pane.and_then(|p| p.pane_id.clone());
+    let pane_count = view.tab_panes.len();
+    let zoomed = view.layout.and_then(|l| l.zoomed) == Some(true);
+    let m = machine.to_string();
+    let t = cx.tokens;
+
+    ui.overlay(cpui::Place::Anchored {
+        anchor,
+        side: cpui::Side::Bottom,
+        align: cpui::Align::End,
+    })
+    .children(|ui| {
+        ui.column()
+            .w(200.0)
+            .rounded(8.0)
+            .border(1.0, t.border)
+            .bg(t.popover)
+            .p(4.0)
+            .children(|ui| {
+                let fid = focused.clone().unwrap_or_default();
+                let mut rpc_item = |ui: &mut Ui<'_>, label: &str, enabled: bool, method: &str, params: serde_json::Value| {
+                    let (m, method, params) = (m.clone(), method.to_string(), params);
+                    let (_, r) = ui
+                        .row()
+                        .min_h(28.0)
+                        .w_fill()
+                        .px(8.0)
+                        .items_center()
+                        .rounded(4.0)
+                        .when(enabled, |x| x.hover(|s| s.bg(t.muted)))
+                        .when(!enabled, |x| x.opacity(0.5))
+                        .children_with_response(|ui| {
+                            ui.text(label.to_string()).text_size(13.0).text_color(t.foreground);
+                        });
+                    if enabled && r.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    if enabled && r.clicked() {
+                        let _ = bridge.rpc(&m, &method, params);
+                        cx.pane_menu = None;
+                    }
+                };
+                let sep = |ui: &mut Ui<'_>| {
+                    ui.column().h(9.0).w_fill().justify_center().children(|ui| {
+                        ui.column().h(1.0).w_fill().bg(t.border);
+                    });
+                };
+
+                rpc_item(ui, "Split right", focused.is_some(), "pane.split",
+                    serde_json::json!({"direction":"right","target_pane_id":fid,"focus":true}));
+                rpc_item(ui, "Split down", focused.is_some(), "pane.split",
+                    serde_json::json!({"direction":"down","target_pane_id":fid,"focus":true}));
+                sep(ui);
+                rpc_item(ui, "Swap pane", focused.is_some() && pane_count >= 2, "pane.swap",
+                    serde_json::json!({"pane_id":fid,"direction":"right"}));
+                rpc_item(ui, "Focus next pane", pane_count >= 2, "pane.focus_direction",
+                    serde_json::json!({"pane_id":fid,"direction":"right"}));
+                rpc_item(ui, "Close pane", focused.is_some(), "pane.close",
+                    serde_json::json!({"pane_id":fid}));
+                sep(ui);
+                rpc_item(ui, if zoomed { "Unzoom" } else { "Zoom" }, focused.is_some(), "pane.zoom",
+                    serde_json::json!({"pane_id":fid}));
+            });
+    });
 }
 
 /// `isKnownAgentStatus` — the badge renders only for statuses in the

@@ -131,6 +131,11 @@ pub struct MountCx {
     /// the fixture's `useState` slots (issue #939 checkpoints port).
     pub checkpoints:
         HashMap<usize, Rc<RefCell<crate::components::checkpoints_surface::CheckpointsFixtureState>>>,
+    /// `⋯` pane-actions dropdown anchor rect while open — the
+    /// `WorkspaceHeader` `DropdownMenu` port (issue #1015). Set by the
+    /// trigger's click to its bounds; cleared on item activation or an
+    /// outside press. Transient render state, not persisted.
+    pub pane_menu: Option<cpui::Rect>,
 }
 
 impl MountCx {
@@ -170,6 +175,7 @@ impl MountCx {
             hovered_toasts: std::collections::HashSet::new(),
             git: HashMap::new(),
             checkpoints: HashMap::new(),
+            pane_menu: None,
         }
     }
 }
