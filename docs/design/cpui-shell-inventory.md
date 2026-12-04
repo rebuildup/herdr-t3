@@ -499,8 +499,8 @@ surface contents, detail polish.
 | All surfaces stay mounted (hidden inactive) — scroll/selection survives | data pumps stay live for every open surface; only the active surface paints | implemented |
 | `ownsDesktopTitleBar` on Electron wide → drag region + WCO inset + fixed controls strip | n/a decision needed for CPUI window chrome (L1a) | contract decision — record |
 | Narrow sheet mode (`max-width: 980px`) | deferred divergence already recorded | keep recorded |
-| Resize handle: absolute left-edge 4px strip, `role=separator`, drag + ArrowLeft/Right ±16 (Shift ±48), `aria-valuemin/max/now`, persist on release | engine `ui.resizable` — `Role::Splitter` + accesskit numeric (value/min/max/step=16), drag + arrow keys, persist on release | implemented — Shift ±48 step unported (engine STEP fixed at 16) |
-| Width cap `min(0.7·window, row−360)`, min 360, default 540, persisted | implemented in `shell.rs` | verify |
+| Resize handle: absolute left-edge 4px strip, `role=separator`, drag + ArrowLeft/Right ±16 (Shift ±48), `aria-valuemin/max/now`, persist on release | custom `panel_resize_handle` — 5px grab strip + 1px line, `CursorIcon::ResizeHorizontal`, drag (panel on right → left-drag grows) + ArrowLeft/Right ±16 / Shift ±48 while focused, persist on release | implemented — `ui.resizable` was replaced by the custom handle so Shift ±48 landed; ARIA separator semantics unported (no row-level a11y API) |
+| Width cap `min(0.7·window, row−360)`, min 360, default 540, persisted | `panel_max_w` per frame; stored width read-clamped ≥360, rendered column + layout block clamp to `[360, panel_max_w]` every frame (`clampedWidth` parity — cap never rewrites stored width, panel restores on regrow); drag/keyboard clamp to same | verified — render-time clamp gap fixed (`panel_render_w`) |
 
 ## 2. Dependency order (正式構造)
 
