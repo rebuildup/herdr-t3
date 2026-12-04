@@ -196,6 +196,16 @@ simplified renderings are not a reference.
     the same `SidebarCollapsed` glyph for canonical
     `PanelLeftCloseIcon` (icon-map entry deferred→approx). Tooltip and
     `aria-pressed` recorded as unported.
+  - Panel tab bar chips brought to canonical metrics: `h-6` chips
+    (`pl-1 pr-1.5 gap-0.5`), inner button `px-1.5 py-0.5 gap-1.5`,
+    icon 14px, title `text-xs` capped at `max-w-36` (clip approximation
+    — cpui text has no max-width, same recorded diff as tab_strip),
+    close affordance always painted at `icon-xs` 24px/12px per the
+    tab_strip hover-gating convention, "+"/"Hide panel" resized to
+    `icon-xs` 24px boxes, strip paddings `pl-2 pr-1.5 gap-1`. Overflow
+    chevrons, tab drag-reorder and horizontal scrolling remain open —
+    cpui `ui.scroll` is vertical-only (recorded diff, same class as
+    the workspace TabStrip).
 
 Still open per §1: §1.3 connection
 note + context menus/dialogs/drag + live organize map; §1.4
@@ -364,7 +374,7 @@ polish.
 | --- | --- | --- |
 | Store: `isOpen` + surfaces + active, persisted `herdr-t3:right-panel:v1`, scope `machine\nworkspace` | `right_panel.rs` port exists — parity check vs TS (closeOtherSurfaces/closeAllSurfaces/moveSurface) | verify |
 | Panel renders when `isOpen` **even with zero surfaces** → `PanelEmptyState` "Open a surface" launcher | renders on `is_open` always; zero surfaces → `panel_empty_state` launcher rows (canonical 17-action order) | implemented |
-| Tab bar = 52px row: scrollable chip tabs (surface icon + title, active accent+ring, hover ×), overflow chevrons, "+" add `Menu` (17 surfaces, git/agent-details pane-scoped + disabled), "Hide panel" button | 52px chip tab bar + "+" `panel_add_menu` (canonical 17-order, anchored, light-dismiss) + "Hide panel" | implemented — overflow chevrons + disabled-state for pane-scoped kinds remain |
+| Tab bar = 52px row: scrollable chip tabs (`h-6` chips, icon+`max-w-36 truncate` title, active accent+ring, × `icon-xs`), overflow chevrons, "+" add `Menu` (17 surfaces, git/agent-details pane-scoped + disabled), "Hide panel" `icon-xs` | 52px tab bar — canonical chip metrics (h-6, pl-1/pr-1.5, gap-0.5, inner px-1.5 py-0.5, icon 14, title 12px max-w-36 clip, × 24px/12px always painted per tab_strip convention), "+"/hide 24px `icon-xs` boxes, canonical paddings; "+" `panel_add_menu` (17-order, anchored, light-dismiss) + "Hide panel" `SidebarCollapsed` glyph | implemented — horizontal scroll/overflow chevrons + tab drag-reorder + × hover-reveal gating remain (cpui scroll is vertical-only; recorded diffs) |
 | All surfaces stay mounted (hidden inactive) — scroll/selection survives | data pumps stay live for every open surface; only the active surface paints | implemented |
 | `ownsDesktopTitleBar` on Electron wide → drag region + WCO inset + fixed controls strip | n/a decision needed for CPUI window chrome (L1a) | contract decision — record |
 | Narrow sheet mode (`max-width: 980px`) | deferred divergence already recorded | keep recorded |

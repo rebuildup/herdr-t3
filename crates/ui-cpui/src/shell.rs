@@ -3014,8 +3014,9 @@ fn right_panel(
             ui.row()
                 .w_fill()
                 .h(52.0)
-                .px(8.0)
-                .gap(6.0)
+                .pl(8.0)
+                .pr(6.0)
+                .gap(4.0)
                 .items_center()
                 .overflow_hidden()
                 .window_drag()
@@ -3024,13 +3025,18 @@ fn right_panel(
                         let sid = surface.id().to_string();
                         let is_active = active_id.as_deref() == Some(sid.as_str());
                         let title = surface_tab_title(surface, snapshot);
-                        // Chip: icon + label; × reveals on hover/active.
+                        // Chip — canonical `h-6 min-w-0 shrink-0
+                        // items-center gap-0.5 rounded-md pl-1 pr-1.5
+                        // text-xs`: active = `bg-accent` + inset-ring
+                        // (1px border approx) + foreground; inactive =
+                        // muted, `hover:bg-accent/60`.
                         let chip = ui
                             .row()
+                            .h(24.0)
                             .items_center()
-                            .gap(6.0)
-                            .px(8.0)
-                            .py(4.0)
+                            .gap(2.0)
+                            .pl(4.0)
+                            .pr(6.0)
                             .rounded(6.0)
                             .border(
                                 1.0,
@@ -3041,38 +3047,74 @@ fn right_panel(
                                 },
                             )
                             .when(is_active, |r| r.bg(theme.accent))
-                            .when(!is_active, |r| r.hover(|s| s.bg(theme.muted)))
+                            .when(
+                                !is_active,
+                                |r| r.hover(|s| s.bg(theme.accent.alpha(0.6))),
+                            )
                             .children_with_response(|ui| {
-                                icon(
-                                    ui,
-                                    surface_icon(surface.kind()),
-                                    14.0,
-                                    theme.muted_foreground,
-                                );
-                                ui.text(title).text_size(13.0).text_color(if is_active {
-                                    theme.foreground
-                                } else {
-                                    theme.muted_foreground
-                                });
-                                if is_active {
-                                    let (_, x) = ui
-                                        .row()
-                                        .w(18.0)
-                                        .h(18.0)
-                                        .items_center()
-                                        .justify_center()
-                                        .rounded(4.0)
-                                        .hover(|s| s.bg(theme.muted))
-                                        .children_with_response(|ui| {
-                                            icon(ui, IconName::Close, 11.0, theme.muted_foreground);
-                                        });
-                                    if x.hovered() {
-                                        ui.set_cursor(CursorIcon::Pointer);
-                                    }
-                                    if x.clicked() {
-                                        panel.store.close_surface(scope, &sid);
-                                    }
+                                // Inner tab `<button>` — `flex
+                                // min-w-0 items-center gap-1.5 px-1.5
+                                // py-0.5`: icon size-3.5 + `max-w-36
+                                // truncate` text-xs label.
+                                ui.row()
+                                    .items_center()
+                                    .gap(6.0)
+                                    .px(6.0)
+                                    .py(2.0)
+                                    .children(|ui| {
+                                        icon(
+                                            ui,
+                                            surface_icon(surface.kind()),
+                                            14.0,
+                                            theme.muted_foreground,
+                                        );
+                                        // `max-w-36 truncate` — cpui
+                                        // text has no max-width; the
+                                        // wrapper row clamps layout
+                                        // and clips (ellipsis is the
+                                        // recorded diff, same as
+                                        // tab_strip's max-w-40).
+                                        ui.row()
+                                            .max_w(144.0)
+                                            .overflow_hidden()
+                                            .children(|ui| {
+                                                drop(
+                                                    ui.text(title)
+                                                        .text_size(12.0)
+                                                        .truncate()
+                                                        .text_color(if is_active {
+                                                            theme.foreground
+                                                        } else {
+                                                            theme.muted_foreground
+                                                        }),
+                                                );
+                                            });
+                                    });
+                                // Close `Button size="icon-xs" variant=
+                                // "ghost"` — 24px box, `XIcon size-3`,
+                                // `mr-1` wrapper spacing; always painted
+                                // (Web hover-reveal gating is the
+                                // recorded diff, same as tab_strip).
+                                let (_, x) = ui
+                                    .row()
+                                    .w(24.0)
+                                    .h(24.0)
+                                    .items_center()
+                                    .justify_center()
+                                    .rounded(4.0)
+                                    .hover(|s| s.bg(theme.muted))
+                                    .children_with_response(|ui| {
+                                        icon(ui, IconName::Close, 12.0, theme.muted_foreground);
+                                    });
+                                if x.hovered() {
+                                    ui.set_cursor(CursorIcon::Pointer);
                                 }
+                                if x.clicked() {
+                                    panel.store.close_surface(scope, &sid);
+                                }
+                                // `mr-1` on the close wrapper.
+                                ui.container(cpui::Style::default().w(4.0))
+                                    .children(|_| {});
                             });
                         let (_, chip_resp) = chip;
                         if chip_resp.hovered() {
@@ -3089,14 +3131,14 @@ fn right_panel(
                     // button's rect (`MountCx::panel_add_menu`).
                     let (_, add) = ui
                         .row()
-                        .w(28.0)
-                        .h(28.0)
+                        .w(24.0)
+                        .h(24.0)
                         .items_center()
                         .justify_center()
                         .rounded(6.0)
                         .hover(|s| s.bg(theme.muted))
                         .children_with_response(|ui| {
-                            icon(ui, IconName::Plus, 15.0, theme.muted_foreground);
+                            icon(ui, IconName::Plus, 14.0, theme.muted_foreground);
                         });
                     if add.hovered() {
                         ui.set_cursor(CursorIcon::Pointer);
@@ -3109,8 +3151,8 @@ fn right_panel(
                     // surfaces for reopen.
                     let (_, hide) = ui
                         .row()
-                        .w(28.0)
-                        .h(28.0)
+                        .w(24.0)
+                        .h(24.0)
                         .items_center()
                         .justify_center()
                         .rounded(6.0)
