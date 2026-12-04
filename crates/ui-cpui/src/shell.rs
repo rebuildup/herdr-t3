@@ -2518,6 +2518,10 @@ fn tab_strip(
     cx: &mut MountCx,
 ) {
     let theme = ui.theme();
+    // `ui.theme().accent` is mapped to `primary` for framework widgets;
+    // canonical selected/hover surfaces use the subtle T3 `accent`
+    // token (tokens.rs), not the engine accent.
+    let accent = crate::tokens::tokens(ui.theme().is_dark()).accent;
     let active_tab_id = view
         .active_tab
         .and_then(|t| t.tab_id.as_deref())
@@ -2585,7 +2589,7 @@ fn tab_strip(
                                     theme.border.alpha(0.0)
                                 },
                             )
-                            .when(selected, |r| r.bg(theme.accent))
+                            .when(selected, |r| r.bg(accent))
                             .when(!selected, |r| r.hover(|s| s.bg(theme.muted)))
                             .children_with_response(|ui| {
                                 if is_renaming {
@@ -3250,6 +3254,9 @@ fn right_panel(
     }
     panel.ensure_cx(dark);
     let theme = ui.theme();
+    // See `tab_strip`: canonical accent surfaces use the T3 token,
+    // not the engine `accent` (= primary).
+    let accent = crate::tokens::tokens(ui.theme().is_dark()).accent;
     let active_id = state
         .active_surface_id
         .clone()
@@ -3324,10 +3331,10 @@ fn right_panel(
                                     theme.border.alpha(0.0)
                                 },
                             )
-                            .when(is_active, |r| r.bg(theme.accent))
+                            .when(is_active, |r| r.bg(accent))
                             .when(
                                 !is_active,
-                                |r| r.hover(|s| s.bg(theme.accent.alpha(0.6))),
+                                |r| r.hover(|s| s.bg(accent.alpha(0.6))),
                             )
                             .children_with_response(|ui| {
                                 // Inner tab `<button>` — `flex
@@ -3583,6 +3590,9 @@ fn add_action_row(
     menu: bool,
 ) -> bool {
     let theme = ui.theme();
+    // Canonical `hover:bg-accent/60` — T3 accent token, not the
+    // engine accent (= primary).
+    let accent = crate::tokens::tokens(ui.theme().is_dark()).accent;
     let (h, px, gap, icon_size, text_size, radius) = if menu {
         (28.0, 8.0, 8.0, 14.0, 13.0, 4.0)
     } else {
@@ -3598,7 +3608,7 @@ fn add_action_row(
         .gap(gap)
         .items_center()
         .rounded(radius)
-        .when(enabled, |x| x.hover(|s| s.bg(theme.accent.alpha(0.6))))
+        .when(enabled, |x| x.hover(|s| s.bg(accent.alpha(0.6))))
         .when(!enabled, |x| x.opacity(0.5))
         .children_with_response(|ui| {
             icon(ui, action.icon, icon_size, theme.muted_foreground);
