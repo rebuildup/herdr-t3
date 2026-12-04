@@ -318,6 +318,20 @@ simplified renderings are not a reference.
     under load (load avg ~10–15, concurrent capture session); the
     4s default + 5×1s retry budget can be too tight on a busy host.
 
+- 2026-12-05 (matrix refresh) — §2.6 same-state matrix re-run at
+  `94714750`-era HEAD via `CPUI_APP_BIN` (all 11 scenarios × both
+  legs; `single` from the first pass, remaining 10 after a transient
+  Electron-leg Chrome-launch failure): WebP + manifest regenerated.
+  `compare-shell-matrix.py`: mean-abs diff 1.28–9.73 (`panel-open`
+  9.73 / `panel-add` 9.57 remain the largest residuals — live
+  surface-content deltas, same class as before), sidebar-band
+  luminance parity holds on every row. Harness hardening landed
+  alongside: `capture-cpui.sh` window-id retry 5→12 s and
+  `capture-shell-matrix.sh` readiness curls bounded at `-m 5`
+  (a wedged vite accepting TCP but never responding previously
+  hung the probe indefinitely).
+
+>>>>>>> a9f0ef45 (docs(#1015): refresh shell-matrix evidence at current shell HEAD)
 Still open per §1: §1.3 workspace drag-reorder (connection
 note landed; `closed`→retrying leg recorded; all three sidebar context
 menus + the agent hover card landed); §1.4
