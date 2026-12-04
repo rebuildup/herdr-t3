@@ -94,7 +94,8 @@ implementation lands from here.
 | --- | --- | --- |
 | Engine (cpui/taffy) | present | all surfaces lay out through `Ui` |
 | Canonical region contract | established (PR #1020) | `docs/design/cpui-app-shell-layout.md` — necessary, not sufficient |
-| Real product shell structure | **in progress** | sidebar/header/canvas/right-panel rebuilt per `cpui-shell-inventory.md` §2 |
+| Real product shell structure | **in progress** | sidebar (`sidebar.rs`) + workspace header/tab strip rebuilt per `cpui-shell-inventory.md` §2 on `1015-shell`; canvas session states + canonical right-panel tab bar + menus remain; interim headings deleted |
+| Real-window evidence harness | exists | `scripts/capture-cpui.sh` — isolated `ht3cpui` fixture, real 1440×900 window, `-l` capture → `docs/design/evidence/cpui/` |
 | Split/resize propagation | established (code path; live evidence rides #938) | shell-level split resize works; pane rects are herdr-owned fractions — the Web canonical has **no interactive split-drag** |
 
 ## L1c — Rendering & Input

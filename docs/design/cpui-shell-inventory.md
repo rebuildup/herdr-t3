@@ -17,6 +17,31 @@ requires before L1b can be re-established.
 Comparison basis: **Electron current product only**. Existing GPUI/CPUI
 simplified renderings are not a reference.
 
+## 0. Progress log (branch `1015-shell`)
+
+- `7f413c8f` — §1.2/§1.3 sidebar landed: `crates/ui-cpui/src/sidebar.rs`
+  live `WorkspaceSidebar` (chrome header + history + machine pill,
+  search + new-workspace, flat/foldered workspace list, two-line
+  `WorkspaceRow`, agent shelves Attention→Settled with `AgentRow` +
+  progressive disclosure, attention/settings footer). Interim
+  "Machines"/"Workspaces" headings deleted from `shell.rs`.
+- `558dcb45` — §1.4 header landed: `WorkspaceBreadcrumb`
+  (machine › `workspaceTitle · branch`), `TabStrip` pills with
+  `AgentIdentityIcon`/close/new-tab, focused-pane summary +
+  `AgentStatusBadge`, Zoomed button, split right/down actions,
+  overflow "⋯" trigger. Empty header until workspace+active tab.
+- `ac302ead`+`c9a4dda1` — `scripts/capture-cpui.sh`: real 1440×900
+  `hoxay-cpui` window against the isolated `ht3cpui` fixture (same seed
+  as `ui-electron.sh`/`capture-gpui.sh`), AX raise + `-l` capture;
+  first captures at `docs/design/evidence/cpui/`.
+
+Still open per §1: §1.1 `SidebarControl` trigger; §1.3 connection
+note + context menus/dialogs/drag + live organize map; §1.4 ⋯ menu
+contents + `ContextCardTrigger` + rename/drag; §1.5 canvas session
+states (`canvasState.ts`) + pane context menu; §1.6 right-panel
+canonical tab bar/empty-state/keep-mounted; §2.6 Electron↔CPUI
+same-state comparison.
+
 ## 1. Region inventory — canonical vs CPUI product path
 
 ### 1.1 AppShell / window row
