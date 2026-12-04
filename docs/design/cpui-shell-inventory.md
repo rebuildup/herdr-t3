@@ -103,23 +103,28 @@ renderer fix is required.
 Sidebar gap root-caused 2026-12-04 via CDP `innerText` dump of the
 Electron leg: the canonical sidebar renders **multiple machines** —
 "Local" (ui-a, ui-b) plus a "Lab Windows" folder group containing
-"Ubuntu (WSL)" and "Windows" workspace rows. CPUI shows only the local
-rows because `workspaces_by_machine` fills solely from
+"Ubuntu (WSL)" and "Windows" workspace rows. CPUI initially showed only
+the local rows because `workspaces_by_machine` fills solely from
 `bridge.snapshots[id].workspaces`, and remote-machine snapshots never
-arrive — `SessionHub` connects the local socket but does not probe/connect
-the saved remote machines the way the TS bridge does. Mechanism confirmed
-in `client_session.rs::refresh`: it registers saved machines into
-`inner.infos` and calls `probe_machine` for session-less machines
-(reachability only), and `ensure_connect(LOCAL_MACHINE)` — but never
-`ensure_connect`s remote machines. Remote sessions spawn only on explicit
-`machine_connect`/`machine_select` frames, so `snapshots[remote]` stays
-empty and `workspaces_by_machine` has no remote rows. Fix area: match the
-TS bridge's remote connect policy (eager connect of enabled machines vs
-lazy on select) in `SessionHub::refresh`/`ensure_connect` — real
-bridge-layer work, not UI invention. Remaining L1b work is the actual
-Electron↔CPUI same-state visual/structural comparison — the earlier
-"0.87% equivalent" diff must be re-run against verified non-degenerate
-captures of the SAME fixture state.
+arrived — `SessionHub` connected lazily only on explicit
+`machine_connect`/`machine_select` frames.
+
+Sidebar gap FIXED 2026-12-04 (`cf6b016c`): lazy `machine_connect` on
+sidebar first-use populates remote-machine summary snapshots — sidebar
+text bands went 9→17 and the Lab Windows/Ubuntu/Windows groups render.
+Eager refresh-connect was rejected (breaks the lazy-connect contract).
+
+Same-state diff re-run 2026-12-04 (Electron `02-fixture-settled` vs CPUI
+real window): canvas terminal body matches; content boundaries align
+(~x580 device). Header renders full-width (xmax≈2300 both — earlier
+"narrow header" was a luminance-threshold artifact on muted text).
+Remaining diffs are detail-level: Electron header band is taller
+(y24–80 vs CPUI y41–65 → row-height/vertical-position difference),
+sidebar remote content is live-state-dependent (non-deterministic across
+capture times — needs simultaneous capture or local-state scoping for
+pixel proof), plus font/spacing/color polish. L1b NOT ESTABLISHED —
+structure is present; pixel-parity needs deterministic-region verification
+and chrome-detail alignment.
 
 ## 1. Region inventory — canonical vs CPUI product path
 
