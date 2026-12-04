@@ -696,6 +696,18 @@ impl BridgeHost {
         self.summary_machines.contains(machine)
     }
 
+    /// Machines with a connect attempt in flight — the
+    /// `pendingMachines` analogue for the canvas session resolver
+    /// (`resolveCanvasSession`, issue #1015 re-acceptance).
+    pub fn pending_machines(&self) -> Vec<String> {
+        self.hub.connecting()
+    }
+
+    /// Whether `machine` has a live `ClientSession` installed.
+    pub fn has_session(&self, machine: &str) -> bool {
+        self.hub.has_session(machine)
+    }
+
     /// The session hub — pane-terminal egress closures capture the
     /// `Arc` so input ops can route `terminal_*` client frames without
     /// borrowing the view.
