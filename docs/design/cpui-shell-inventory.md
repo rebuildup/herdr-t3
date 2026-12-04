@@ -211,8 +211,8 @@ Still open per §1: §1.3 connection
 note + context menus/dialogs/drag + live organize map; §1.4
 `ContextCardTrigger` + rename/drag + ⋯ surface-row → surface-content
 wiring (agent-details wired; other kinds still pending placeholders); §1.5 pane drag-swap + `WorkspaceContextCard` + ⌘⌥Arrow chord
-verify; §1.6 store parity verified + overflow chevrons + pane-scoped
-disabled states + resize-handle aria semantics.
+verify; §1.6 store parity + resize-handle a11y verified + overflow
+chevrons + pane-scoped disabled states.
 
 ### Blocker found — `ui.custom`/`App::paint` never composites on the real window (2026-12-04)
 
@@ -378,7 +378,7 @@ polish.
 | All surfaces stay mounted (hidden inactive) — scroll/selection survives | data pumps stay live for every open surface; only the active surface paints | implemented |
 | `ownsDesktopTitleBar` on Electron wide → drag region + WCO inset + fixed controls strip | n/a decision needed for CPUI window chrome (L1a) | contract decision — record |
 | Narrow sheet mode (`max-width: 980px`) | deferred divergence already recorded | keep recorded |
-| Resize handle: absolute left-edge 4px strip, `role=separator`, drag + ArrowLeft/Right ±16 (Shift ±48), `aria-valuemin/max/now`, persist on release | 5px column + drag + keys (no aria role/values) | keep + add semantics |
+| Resize handle: absolute left-edge 4px strip, `role=separator`, drag + ArrowLeft/Right ±16 (Shift ±48), `aria-valuemin/max/now`, persist on release | engine `ui.resizable` — `Role::Splitter` + accesskit numeric (value/min/max/step=16), drag + arrow keys, persist on release | implemented — Shift ±48 step unported (engine STEP fixed at 16) |
 | Width cap `min(0.7·window, row−360)`, min 360, default 540, persisted | implemented in `shell.rs` | verify |
 
 ## 2. Dependency order (正式構造)
