@@ -1586,7 +1586,10 @@ fn pane_actions_menu(
                 // `PaneMessageDialog` via `bridge.message`.
                 let (msg_label, msg_click): (&str, Option<Box<dyn FnOnce()>>) = match &pane_ctx {
                     Some((pid, agent, _)) => {
-                        let is_agent = agent.is_some();
+                        // Canonical `focusedPane?.agent` is a truthiness
+                        // test — an empty provider string falls back to
+                        // "Send text to pane…".
+                        let is_agent = agent.as_deref().is_some_and(|a| !a.is_empty());
                         let msg = bridge.message.clone();
                         let (pid3, agent_name, mm) = (
                             pid.clone(),
