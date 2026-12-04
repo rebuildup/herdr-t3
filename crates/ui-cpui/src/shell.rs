@@ -11,11 +11,13 @@
 //! status chrome and reserve the interior for the `TerminalAttach`
 //! mount that lands with the terminal slice of #1006.
 
-use cpui::{CursorIcon, Key, Ui};
+use cpui::{CursorIcon, IconName, Key, Ui};
 use protocol_codec::{SessionSnapshot, TabInfo};
 use serde_json::Number;
 use state_projections::notices::{AttentionTracker, NoticeStore};
-use state_projections::{derive_workspace, pane_canvas_view};
+use state_projections::{
+    derive_workspace, pane_canvas_view, pane_title, workspace_title,
+};
 
 use crate::bridge_host::{BridgeHost, WT_ID_PREFIX};
 use crate::components::notice_toasts::toast_entry_for_notice;
@@ -633,6 +635,7 @@ impl ShellView {
                             frame_area_w,
                             frame_area_h,
                             router,
+                            &self.worktrees,
                         );
                     });
             } else {
@@ -651,6 +654,7 @@ impl ShellView {
                     frame_area_w,
                     frame_area_h,
                     router,
+                    &self.worktrees,
                 );
             }
         });
@@ -748,6 +752,13 @@ fn number_label(n: Option<&Number>) -> Option<String> {
         .map(|v| v.to_string())
 }
 
+/// Glyph painter — lucide `IconName` at `size` px in `color`.
+fn icon(ui: &mut Ui<'_>, name: IconName, size: f32, color: cpui::Color) {
+    ui.canvas(size, size).paint(move |p| {
+        p.icon(name, cpui::Rect::new(0.0, 0.0, size, size), color);
+    });
+}
+
 /* ------------------------------ main canvas --------------------------- */
 
 /// Content region: workspace column (52px header + canvas) beside the
@@ -770,11 +781,20 @@ fn content_region(
     frame_area_w: f32,
     frame_area_h: f32,
     router: &mut Router,
+    worktrees: &WorktreeIndex,
 ) {
     ui.row().w_fill().h_fill().children(|ui| {
         ui.column().w_fill().h_fill().children(|ui| {
             if !is_settings {
-                workspace_header(ui, bridge, machine, snapshot);
+                workspace_header(
+                    ui,
+                    bridge,
+                    machine,
+                    snapshot,
+                    workspace_id,
+                    worktrees,
+                    &mut panel.cx,
+                );
                 let divider = ui.theme().border;
                 ui.column().w_fill().h(1.0).bg(divider);
             }
@@ -820,17 +840,35 @@ fn settings_panel(ui: &mut Ui<'_>) {
         });
 }
 
-/// Workspace content header — the Electron `WorkspaceHeader` 52px row:
-/// breadcrumb (`machine › workspace`), hairline, tab pills for the
-/// focused workspace's tabs, spacer, focused pane identity. Overflow
-/// actions and drag regions are later #1006 slices.
+/// Workspace content header — the Electron `WorkspaceHeader` 52px row
+/// (issue #1015 re-acceptance): `WorkspaceBreadcrumb`
+/// (machine › `workspaceTitle · branch`), `TabStrip` (hairline +
+/// scrollable pills with `AgentIdentityIcon sm`, close affordance on
+/// the active tab, trailing "+" new-tab), focused-pane summary
+/// (`paneTitle · agent` + `AgentStatusBadge`), "Zoomed" secondary
+/// button, split right/down `HeaderIconButton`s, overflow "⋯" trigger,
+/// and the Windows caption strip. Empty drag row while no workspace or
+/// active tab resolves, matching the TS early return.
+///
+/// Recorded gaps (interaction layer): tab drag-reorder/inline
+/// rename/context menu, tab-close hover reveal on inactive tabs,
+/// overflow-edge fade/chevrons, `⋯` DropdownMenu contents,
+/// `ContextCardTrigger`, `PaneStatusDetail` tooltip.
+#[allow(clippy::too_many_arguments)]
 fn workspace_header(
     ui: &mut Ui<'_>,
     bridge: &BridgeHost,
     machine: &str,
     snapshot: Option<&SessionSnapshot>,
+    workspace_id: Option<&str>,
+    worktrees: &WorktreeIndex,
+    cx: &mut MountCx,
 ) {
     let theme = ui.theme();
+    let view = derive_workspace(snapshot, workspace_id);
+    let (win_w, _) = ui.window_size();
+    // Electron `px-3 sm:px-5`, `sm:`/`md:` breakpoints on window width.
+    let px = if win_w >= 640.0 { 20.0 } else { 12.0 };
     let machine_label = bridge
         .machines
         .iter()
@@ -838,122 +876,342 @@ fn workspace_header(
         .and_then(|m| m.label.clone().or_else(|| m.id.clone()))
         .unwrap_or_else(|| machine.to_string());
 
-    let focused_ws = snapshot.and_then(|s| {
-        let id = s.focused_workspace_id.as_deref()?;
-        s.workspaces
-            .as_ref()?
-            .iter()
-            .find(|w| w.workspace_id.as_deref() == Some(id))
-    });
-    let ws_title = focused_ws
-        .map(|w| {
-            let label = w
-                .label
-                .clone()
-                .or_else(|| w.workspace_id.clone())
-                .unwrap_or_else(|| "workspace".into());
-            match number_label(w.number.as_ref()) {
-                Some(n) => format!("{n}. {label}"),
-                None => label,
-            }
-        })
-        .unwrap_or_else(|| "No workspace".into());
-
-    let focused_pane = snapshot.and_then(|s| {
-        s.panes
-            .as_ref()?
-            .iter()
-            .find(|p| p.focused.unwrap_or(false))
-    });
-    let pane_title = focused_pane.and_then(|p| {
-        p.title
-            .clone()
-            .or_else(|| p.label.clone())
-            .or_else(|| p.terminal_title.clone())
-    });
-    let pane_status = focused_pane
-        .and_then(|p| p.agent_status.clone())
-        .unwrap_or_default();
-
-    // Tab pills for the focused workspace — merged into the 52px
-    // header row like the Electron `WorkspaceHeader` + `TabStrip`
-    // (hairline separator, then pills; drag/rename/context-menu chrome
-    // is surface scope).
-    let focused_workspace = snapshot.and_then(|s| s.focused_workspace_id.clone());
-    let tabs: Vec<&TabInfo> = snapshot
-        .and_then(|s| s.tabs.as_ref())
-        .map(|t| {
-            t.iter()
-                .filter(|t| {
-                    focused_workspace.is_none()
-                        || t.workspace_id.as_deref() == focused_workspace.as_deref()
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-
     ui.row()
         .w_fill()
         .h(HEADER_HEIGHT)
-        .px(12.0)
-        .gap(8.0)
+        .px(px)
+        .gap(12.0)
         .items_center()
         // Window-drag region: empty header areas move the window;
-        // tab pills and other widgets inside keep their presses.
+        // widgets inside keep their presses.
         .window_drag()
         .children(|ui| {
-            // Breadcrumb: machine › workspace.
-            ui.row().gap(6.0).items_center().children(|ui| {
-                ui.text(machine_label).text_sm().text_color(theme.muted_foreground);
-                ui.text("›").text_sm().text_color(theme.muted_foreground);
-                ui.text(ws_title).text_sm().font_medium();
-            });
-            // Hairline separating breadcrumb from the tab strip
-            // (issue #130).
-            ui.column().w(1.0).h(16.0).bg(theme.border);
-            for tab in tabs {
-                let tab_id = tab.tab_id.clone().unwrap_or_default();
-                if tab_id.is_empty() {
-                    continue;
-                }
-                let label = tab
-                    .label
-                    .clone()
-                    .or_else(|| number_label(tab.number.as_ref()))
-                    .unwrap_or_else(|| "tab".into());
-                let status = tab.agent_status.clone().unwrap_or_default();
-                let focused = tab.focused.unwrap_or(false);
-                if clickable_row(ui, focused, |ui| {
-                    ui.text(label).text_sm();
-                    if !status.is_empty() {
-                        ui.text(format!("· {status}"))
-                            .text_sm()
-                            .text_color(theme.muted_foreground);
+            if let (Some(ws), Some(_active_tab)) = (view.workspace, view.active_tab) {
+                // WorkspaceBreadcrumb — machine › wsDisplay.
+                let ws_id = ws.workspace_id.as_deref().unwrap_or("");
+                let branch = worktrees.branch(machine, ws_id);
+                let ws_title = workspace_title(ws, branch);
+                let ws_display = match branch {
+                    Some(b) if !b.is_empty() && ws_title != b => {
+                        format!("{ws_title} · {b}")
                     }
-                }) {
-                    bridge.focus_tab(machine, &tab_id);
-                }
-            }
-            ui.spacer();
-            // Focused pane identity — the Electron header tooltip's
-            // static content (title + agent status).
-            if let Some(title) = pane_title {
+                    _ => ws_title,
+                };
                 ui.row().gap(6.0).items_center().children(|ui| {
-                    ui.text(title).text_sm().text_color(theme.muted_foreground);
-                    if !pane_status.is_empty() {
-                        ui.text(format!("· {pane_status}"))
-                            .text_sm()
-                            .text_color(theme.muted_foreground);
-                    }
+                    ui.text(machine_label.clone())
+                        .text_sm()
+                        .text_color(theme.muted_foreground);
+                    ui.text("›")
+                        .text_sm()
+                        .text_color(theme.muted_foreground);
+                    ui.text(ws_display).text_sm().font_medium();
                 });
+
+                // TabStrip — hairline + pill scroller + new-tab button.
+                ui.column().w(1.0).h(16.0).bg(theme.border.alpha(0.6));
+                tab_strip(ui, bridge, machine, ws_id, &view, cx);
+
+                // Focused pane summary — `max-w-48 text-xs`, hidden
+                // below `md` (768px) like `max-md:hidden`.
+                if win_w >= 768.0 {
+                    let focused_pane = view.focused_pane;
+                    let focused_title = focused_pane
+                        .map(pane_title)
+                        .unwrap_or_else(|| "pane".to_string());
+                    let agent_name = focused_pane
+                        .and_then(|p| p.agent.clone())
+                        .unwrap_or_default();
+                    let status = focused_pane
+                        .and_then(|p| p.agent_status.clone())
+                        .unwrap_or_default();
+                    ui.row()
+                        .max_w(192.0)
+                        .items_center()
+                        .gap(8.0)
+                        .text_size(12.0)
+                        .text_color(theme.muted_foreground)
+                        .children(|ui| {
+                            ui.row().items_center().gap(6.0).children(|ui| {
+                                ui.text(focused_title);
+                                if !agent_name.is_empty() {
+                                    ui.text(format!("· {agent_name}"));
+                                }
+                            });
+                            if focused_pane.is_some() && known_agent_status(&status) {
+                                crate::components::agent_status::render_badge(
+                                    ui,
+                                    &serde_json::json!({
+                                        "status": status,
+                                        "agent": agent_name,
+                                    }),
+                                    &[],
+                                    cx,
+                                );
+                            }
+                        });
+                }
+
+                // Zoomed toggle — `Button variant="secondary"
+                // size="compact"`, only while the layout is zoomed.
+                if view.layout.and_then(|l| l.zoomed) == Some(true) {
+                    if let Some(pane) = view.focused_pane {
+                        let pane_id = pane.pane_id.clone().unwrap_or_default();
+                        let m = machine.to_string();
+                        let sec_fg = theme.secondary_foreground;
+                        header_button(ui, true, |ui| {
+                            // Minimize2 has no IconName variant yet —
+                            // ArrowDown approximates the unzoom glyph.
+                            icon(ui, IconName::ArrowDown, 14.0, sec_fg);
+                            if win_w >= 640.0 {
+                                ui.text("Zoomed")
+                                    .text_size(12.0)
+                                    .text_color(sec_fg);
+                            }
+                        }, move || {
+                            let _ = bridge.rpc(
+                                &m,
+                                "pane.zoom",
+                                serde_json::json!({ "pane_id": pane_id }),
+                            );
+                        });
+                    }
+                }
+
+                // Frequent pane actions — `hidden sm:flex` icon buttons.
+                if win_w >= 640.0 {
+                    if let Some(pane) = view.focused_pane {
+                        // Columns2/Rows2 have no IconName variants yet —
+                        // direction arrows approximate the split glyphs.
+                        for (direction, icon_name) in [
+                            ("right", IconName::ArrowRight),
+                            ("down", IconName::ArrowDown),
+                        ] {
+                            let pane_id = pane.pane_id.clone().unwrap_or_default();
+                            let m = machine.to_string();
+                            let dir = direction.to_string();
+                            header_icon_button(ui, icon_name, move || {
+                                let _ = bridge.rpc(
+                                    &m,
+                                    "pane.split",
+                                    serde_json::json!({
+                                        "direction": dir,
+                                        "target_pane_id": pane_id,
+                                        "focus": true,
+                                    }),
+                                );
+                            });
+                        }
+                    }
+                }
+
+                // Overflow "⋯" trigger — canonical opens the pane-actions
+                // DropdownMenu; menu contents are a recorded gap. The
+                // Ellipsis glyph has no IconName variant — text "⋯".
+                let (_, more) = ui
+                    .row()
+                    .w(28.0)
+                    .h(28.0)
+                    .items_center()
+                    .justify_center()
+                    .rounded(6.0)
+                    .hover(|s| s.bg(theme.muted))
+                    .children_with_response(|ui| {
+                        ui.text("⋯").text_size(14.0).text_color(theme.muted_foreground);
+                    });
+                if more.hovered() {
+                    ui.set_cursor(CursorIcon::Pointer);
+                }
             }
             // Windows caption buttons (ADR-0042): the hidden titlebar
             // (`HiddenOverlay`) leaves Windows drawing no min/max/close,
-            // so the shell renders them at the band's right edge. They
-            // are interactive children of the `.window_drag()` row, so
-            // presses reach them instead of starting a window drag.
+            // so the shell renders them at the band's right edge.
             #[cfg(windows)]
             caption_buttons(ui);
+        });
+}
+
+/// `isKnownAgentStatus` — the badge renders only for statuses in the
+/// canonical LABELS table (`AgentStatusBadge.tsx`).
+fn known_agent_status(status: &str) -> bool {
+    matches!(status, "idle" | "working" | "blocked" | "done")
+}
+
+/// Compact secondary button (Zoomed toggle): `h-7 px-2 rounded-md
+/// bg-secondary text-secondary-foreground text-xs gap-1`.
+fn header_button(
+    ui: &mut Ui<'_>,
+    secondary: bool,
+    content: impl FnOnce(&mut Ui<'_>),
+    on_click: impl FnOnce(),
+) {
+    let theme = ui.theme();
+    let row = ui
+        .row()
+        .h(28.0)
+        .px(8.0)
+        .items_center()
+        .gap(4.0)
+        .rounded(6.0)
+        .when(secondary, |r| r.bg(theme.secondary))
+        .hover(|s| s.bg(theme.muted));
+    let (_, response) = row.children_with_response(|ui| {
+        content(ui);
+    });
+    if response.hovered() {
+        ui.set_cursor(CursorIcon::Pointer);
+    }
+    if response.clicked() {
+        on_click();
+    }
+}
+
+/// `HeaderIconButton` — 28px ghost icon button (`size-7` equivalent).
+fn header_icon_button(
+    ui: &mut Ui<'_>,
+    icon_name: IconName,
+    on_click: impl FnOnce(),
+) {
+    let theme = ui.theme();
+    let row = ui
+        .row()
+        .w(28.0)
+        .h(28.0)
+        .items_center()
+        .justify_center()
+        .rounded(6.0)
+        .hover(|s| s.bg(theme.muted));
+    let (_, response) = row.children_with_response(|ui| {
+        icon(ui, icon_name, 16.0, theme.muted_foreground);
+    });
+    if response.hovered() {
+        ui.set_cursor(CursorIcon::Pointer);
+    }
+    if response.clicked() {
+        on_click();
+    }
+}
+
+/// `TabStrip` — hairline-separated scroller of workspace tab pills:
+/// `AgentIdentityIcon sm` + label, selected = accent fill + medium +
+/// ring, close × on the active tab, trailing "+" new-tab button.
+/// Drag-reorder, inline rename, context menus, overflow fade/chevrons
+/// and inactive-tab hover-reveal are recorded gaps.
+fn tab_strip(
+    ui: &mut Ui<'_>,
+    bridge: &BridgeHost,
+    machine: &str,
+    workspace_id: &str,
+    view: &state_projections::WorkspaceView<'_>,
+    cx: &mut MountCx,
+) {
+    let theme = ui.theme();
+    let active_tab_id = view
+        .active_tab
+        .and_then(|t| t.tab_id.as_deref())
+        .unwrap_or("");
+    let tabs: Vec<&TabInfo> = view.tabs.clone();
+    ui.row()
+        .min_w(44.0)
+        .items_center()
+        .gap(4.0)
+        .overflow_hidden()
+        .children(|ui| {
+            ui.row().items_center().gap(4.0).overflow_hidden().children(|ui| {
+                for tab in tabs {
+                    let tab_id = tab.tab_id.clone().unwrap_or_default();
+                    if tab_id.is_empty() {
+                        continue;
+                    }
+                    let label = tab
+                        .label
+                        .clone()
+                        .or_else(|| number_label(tab.number.as_ref()))
+                        .unwrap_or_else(|| "tab".into());
+                    let status = tab.agent_status.clone().unwrap_or_default();
+                    let selected = tab_id == active_tab_id;
+                    let m = machine.to_string();
+                    let tid = tab_id.clone();
+                    // Pill: `relative flex min-w-0 shrink-0 items-center
+                    // gap-1.5 rounded-md px-2 py-1 pe-7 text-sm`.
+                    let pill = ui
+                        .row()
+                        .items_center()
+                        .gap(6.0)
+                        .px(8.0)
+                        .py(4.0)
+                        .pr(8.0)
+                        .rounded(6.0)
+                        .border(1.0, if selected { theme.border } else { theme.border.alpha(0.0) })
+                        .when(selected, |r| r.bg(theme.accent))
+                        .when(!selected, |r| r.hover(|s| s.bg(theme.muted)))
+                        .children_with_response(|ui| {
+                            crate::components::agent_status::render_identity(
+                                ui,
+                                &serde_json::json!({
+                                    "agent": "",
+                                    "status": status,
+                                    "size": "sm",
+                                }),
+                                &[],
+                                cx,
+                            );
+                            ui.text(label)
+                                .text_size(14.0)
+                                .when(selected, |x| x.font_medium())
+                                .text_color(if selected {
+                                    theme.foreground
+                                } else {
+                                    theme.muted_foreground
+                                });
+                            // Close affordance — canonical reveals on the
+                            // active tab and on hover elsewhere; the
+                            // hover-reveal leg is a recorded gap.
+                            if selected {
+                                let (_, close) = ui
+                                    .row()
+                                    .w(24.0)
+                                    .h(24.0)
+                                    .items_center()
+                                    .justify_center()
+                                    .rounded(4.0)
+                                    .hover(|s| s.bg(theme.muted))
+                                    .children_with_response(|ui| {
+                                        icon(ui, IconName::Close, 12.0, theme.muted_foreground);
+                                    });
+                                if close.hovered() {
+                                    ui.set_cursor(CursorIcon::Pointer);
+                                }
+                                if close.clicked() {
+                                    let _ = bridge.rpc(
+                                        &m,
+                                        "tab.close",
+                                        serde_json::json!({ "tab_id": tid }),
+                                    );
+                                }
+                            }
+                        });
+                    let (_, pill_response) = pill;
+                    if pill_response.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    if pill_response.clicked() {
+                        bridge.focus_tab(machine, &tab_id);
+                    }
+                }
+            });
+            // `HeaderIconButton` "New tab" — `tab.create` on the routed
+            // workspace.
+            if !workspace_id.is_empty() {
+                let ws = workspace_id.to_string();
+                let m = machine.to_string();
+                header_icon_button(ui, IconName::Plus, move || {
+                    let _ = bridge.rpc(
+                        &m,
+                        "tab.create",
+                        serde_json::json!({ "workspace_id": ws, "focus": true }),
+                    );
+                });
+            }
         });
 }
 
