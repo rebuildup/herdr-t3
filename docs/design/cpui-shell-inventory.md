@@ -1,0 +1,128 @@
+# CPUI product-shell canonical diff inventory (issue #1015 re-acceptance)
+
+2026-12-04 #908 revision: the interim "仮UI" approach is abolished. Every
+stage ships only canonical-faithful product implementation; unimplemented
+parts are tracked here and in the port ledger, never replaced by invented
+headings, sections, rows, actions or pseudo-panels. This document is the
+正本差分 inventory and the 正式構造 dependency order the re-acceptance
+requires before L1b can be re-established.
+
+正本 (canonical): the Electron product sources —
+`src/shell/AppShell.tsx`, `SidebarChrome.tsx`, `WorkspaceSidebar.tsx`,
+`WorkspaceRow.tsx`, `AgentRow.tsx`, `agents.ts`, `WorkspaceHeader.tsx`,
+`TabStrip.tsx`, `WorkspaceCanvas.tsx`, `canvasState.ts`, `view.ts`,
+`rightPanelStore.ts`, `RightPanel.tsx`, `src/components/ui/sidebar.tsx`,
+`docs/design/app-shell.md`, `docs/design/info-architecture.md`.
+
+Comparison basis: **Electron current product only**. Existing GPUI/CPUI
+simplified renderings are not a reference.
+
+## 1. Region inventory — canonical vs CPUI product path
+
+### 1.1 AppShell / window row
+
+| Canonical | CPUI today | Verdict |
+| --- | --- | --- |
+| `SidebarProvider` + resizable offcanvas `Sidebar` (min 208, max `window-640`, default 256, persisted `herdr-t3:sidebar-width`, open flag `herdr-t3:sidebar-open`) | `ui.resizable` split, same metrics/persistence (`shell.rs`) | keep — verify brand-width min approximation is recorded |
+| `SidebarRail` (5px hit, 1px line, dbl-click reset) | engine `resizable` splitter | keep; dbl-click reset is a recorded gap (no engine hook) |
+| Floating `SidebarControl` trigger (fixed, ⌘B) | ⌘B chord toggles; **no visible trigger** | MISSING — needs the fixed trigger + tooltip |
+| macOS traffic-light inset (`--workspace-controls-left`) / Windows WCO | L1a vendored titlebar; header drag regions | partial — verify inset parity in proof |
+
+### 1.2 Sidebar chrome header (`SidebarChromeHeader`, 52px)
+
+| Canonical | CPUI today | Verdict |
+| --- | --- | --- |
+| drag-region row; brand wordmark button (`hoxay`, → `#/`) | `ui.heading("hoxay")` static text, no navigation | REPLACE — real button + route |
+| Electron-only history back/forward buttons (`canNavigateHistory`) | absent | MISSING |
+| Machine pill (`Badge outline`) when route=workspace & machines>1 | absent | MISSING |
+| Mobile `SidebarTrigger` | n/a (desktop target) | N/A |
+
+### 1.3 Sidebar body (`WorkspaceSidebarBody`)
+
+| Canonical | CPUI today | Verdict |
+| --- | --- | --- |
+| Fixed header: search `SidebarInput` (type=search, Escape clears, X clear button) + `SidebarHeaderIconButton` "New workspace" (SquarePen icon) + hairline | absent — no search, no new-workspace action | MISSING — needs live text input (`ui.text_input`) |
+| Connection note (`Connecting to herdr…` / `Bridge disconnected — retrying…`) | absent | MISSING — needs bridge connection state on the host |
+| Empty states: `No workspaces found` (search), `No workspaces yet` + CTA (bridge open, snapshots settled) | `No workspaces` plain text | REPLACE |
+| Workspace list: **flat** when ≤1 machine or searching; **machine folder groups** when >1 machine (folder header: Monitor/WifiOff icon + label + count + chevron, collapse toggle, hover "+" new-workspace, context menu Connect/Disconnect/New workspace here) | invented `Machines` / `Workspaces` text headings + flat machine rows + flat workspace rows | REPLACE — remove invented headings entirely |
+| `WorkspaceRow`: two-line row — `AgentIdentityIcon` sm + title (`workspaceTitle` incl. branch) + meta (`branch · {t}t · {p}p · machine label` on flat rows); active = `bg-sidebar-row-active` + medium + light ring; click → `selectWorkspace` + focus handoff; context menu (Focus/Rename/New workspace here/Copy ID/Close) | one-line `clickable_row` text rows, `· status` suffix, `number. label` title | REPLACE |
+| Workspace drag-reorder (`workspace.move`) | absent | interaction gap — record (HTML5 DnD has no CPUI equivalent yet; same class as pane drag-swap) |
+| Rename dialog / close confirm dialog | absent | L2 dialog dependency — record |
+| Agents shelves: bottom dock (md+) / inline (<md) — Attention/Done/Working/Idle/Snoozed/Settled `CollapsibleSectionHeader`s (chevron+label+count, persisted `herdr-t3:sidebar:agents:{section}`, attention default open), `AgentRow`s (identity glyph + context line + work-target line + meta), `ShowMoreButton` progressive disclosure, route-agent pinning | absent entirely | MISSING — `state_projections` already ports `collect_agent_entries`/`partition_agents`/`shelf_rows`/labels; needs live organize map (inbox plugin projection) |
+| `AgentRow` context menu + `AgentHoverCard` tooltip + organize actions (plugin-backed) | absent | L2 menu/tooltip + plugin boundary — record |
+| `SidebarChromeFooter`: attention aggregate (blocked count → first blocked workspace) + Settings icon | absent | MISSING |
+
+### 1.4 Workspace header (`WorkspaceHeader`, 52px)
+
+| Canonical | CPUI today | Verdict |
+| --- | --- | --- |
+| `WorkspaceBreadcrumb` machine › `workspaceTitle · branch` (MiddleTruncate) | text `machine › N. label` | REPLACE — breadcrumb component, branch, no `N.` prefix invention |
+| `TabStrip`: hairline + horizontal scroller (overflow fade + chevrons), tab pills (`AgentIdentityIcon` + label, selected = accent+inset ring, hover-reveal × close on inactive / always on active), drag-reorder, context menu, "+" new-tab `HeaderIconButton`, inline rename | simple `clickable_row` pills, no icons/close/new-tab/scroll | REPLACE |
+| Focused-pane summary (`title · agent` + `AgentStatusBadge`, tooltip `PaneStatusDetail`) | plain `title · status` text | REPLACE |
+| Zoomed → "Zoomed" secondary button (`pane.zoom` toggle) | absent | MISSING |
+| Split right/down direct icon buttons (sm+) | absent | MISSING |
+| `ContextCardTrigger` | absent | L3 composite — record dependency |
+| Overflow "⋯" `DropdownMenu` (split/swap/focus-next/close/zoom/rename/message/details + 17 panel surfaces + close tab) | absent | MISSING — menu primitive + surface-open wiring |
+| Windows caption buttons (WCO) | `#[cfg(windows)] caption_buttons` present | keep |
+
+### 1.5 Canvas (`WorkspaceCanvas`)
+
+| Canonical | CPUI today | Verdict |
+| --- | --- | --- |
+| Session-state branches via `resolveCanvasSession`: bridge / connecting / loading / stale / down / disabled / error / no-workspaces / no-panes / live — distinct `Empty`/`role=status` presentations with actions | only "No panes in this workspace" | REPLACE — port `canvasState.ts` resolution + Empty presentations |
+| Pane frames: `paneCanvasView` fractions, hairline emphasis (none/focused/unfocused), `overflow-hidden`, title tooltip, click→focus, operator-role promotion on real input intent | frames + hairlines + terminal mount + click activate | mostly keep — verify operator/writable semantics vs #584 (observe vs attach) |
+| Pane context menu (Focus/Split right/down/Zoom/Details/Copy output/Close pane) | absent | L2 menu — record |
+| Pane drag-swap (`pane.swap`) | absent | recorded gap (no pointer-drag DnD) |
+| `WorkspaceContextCard` overlay for focused agent pane | absent | L3 composite — record |
+| `PaneMessageDialog` / `PaneCopyDialog` | absent | L2 dialogs — record |
+| ⌘/Ctrl+Alt+Arrow `pane.focus_direction` chord | `focused_pane()` exists in shell; chord wiring in shortcuts | verify |
+
+### 1.6 Right panel (`RightPanel` + `rightPanelStore`)
+
+| Canonical | CPUI today | Verdict |
+| --- | --- | --- |
+| Store: `isOpen` + surfaces + active, persisted `herdr-t3:right-panel:v1`, scope `machine\nworkspace` | `right_panel.rs` port exists — parity check vs TS (closeOtherSurfaces/closeAllSurfaces/moveSurface) | verify |
+| Panel renders when `isOpen` **even with zero surfaces** → `PanelEmptyState` "Open a surface" launcher | only when `is_open && !surfaces.is_empty()` | REPLACE |
+| Tab bar = 52px row: scrollable chip tabs (surface icon + title, active accent+ring, hover ×), overflow chevrons, "+" add `Menu` (17 surfaces, git/agent-details pane-scoped + disabled), "Hide panel" button | 36px text rows + ×, no icons/add-menu/hide/empty-state | REPLACE |
+| All surfaces stay mounted (hidden inactive) — scroll/selection survives | only active rendered | REPLACE (keep-mounted semantics) |
+| `ownsDesktopTitleBar` on Electron wide → drag region + WCO inset + fixed controls strip | n/a decision needed for CPUI window chrome (L1a) | contract decision — record |
+| Narrow sheet mode (`max-width: 980px`) | deferred divergence already recorded | keep recorded |
+| Resize handle: absolute left-edge 4px strip, `role=separator`, drag + ArrowLeft/Right ±16 (Shift ±48), `aria-valuemin/max/now`, persist on release | 5px column + drag + keys (no aria role/values) | keep + add semantics |
+| Width cap `min(0.7·window, row−360)`, min 360, default 540, persisted | implemented in `shell.rs` | verify |
+
+## 2. Dependency order (正式構造)
+
+Lower parts land as real components before the regions that compose them;
+nothing ships as a stand-in.
+
+1. **Shared row primitives** — `SidebarMenuButton`-equivalent row, two-line
+   list row (icon + title + meta), section/disclosure header, `ShowMore`
+   button, `HeaderIconButton`, status badge. (L2-adjacent but required by
+   L1b shell structure per the revision.)
+2. **Sidebar** — chrome header, search field, connection/empty states,
+   workspace list (flat + machine folders), `WorkspaceRow`, agent shelves
+   + `AgentRow`, footer utilities.
+3. **Workspace header** — breadcrumb, `TabStrip` (scroll/overflow/close/
+   new-tab), pane summary + badge, zoom/split direct actions, overflow
+   menu.
+4. **Canvas** — `canvasState` session branches + `Empty` states + pane
+   grid (keep terminal mount path).
+5. **Right panel** — store parity, 52px tab bar with icons/add-menu/hide,
+   keep-mounted surfaces, empty-state launcher, resize handle semantics.
+6. **Composition proof** — same-state Electron↔CPUI real-window captures
+   (single/multi machine, single/split/zoomed panes, panel open/closed,
+   sidebar open/closed, resize, overflow, narrow) → `docs/design/evidence/`.
+
+Recorded non-goals for this gate (tracked, not substituted): context
+menus, rename/close/message/copy dialogs, hover tooltips/cards, drag
+reorder/swap (HTML5 DnD), inline rename inputs, agent organize mutations
+(inbox plugin projection), narrow sheet mode, mobile sheet.
+
+## 3. Ledger corrections required
+
+- `docs/migration/layer-gates.md` L1b verdict reverts to **not
+  established**; region-contract doc stays but is necessary-not-
+  sufficient per the revision.
+- `docs/design/cpui-app-shell-layout.md` gains a pointer here; its
+  "product regions" row must not be cited as L1b evidence until §2
+  completes and the proof lands.

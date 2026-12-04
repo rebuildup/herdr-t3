@@ -78,18 +78,24 @@ traffic-light defect: found by #938 L1a probe, fixed in this branch.
 
 ## L1b — Layout Engine
 
+**Verdict: NOT ESTABLISHED — re-acceptance in progress (2026-12-04
+#908 revision).** The earlier "established" grading is withdrawn: the
+product shell shipped interim structure (invented "Machines" /
+"Workspaces" sidebar sections, one-line workspace rows, a bare tab
+strip, a text-only panel tab bar, no agent shelves, no search/new-
+workspace chrome, no canvas session states) that does not match the
+Electron canonical. Region dimensions and per-story PASSes are not a
+substitute for the real product layout. The canonical diff inventory
+and dependency order live in `docs/design/cpui-shell-inventory.md`;
+the 仮UI approach is abolished — only canonical-faithful product
+implementation lands from here.
+
 | Requirement | State | Evidence / gap |
 | --- | --- | --- |
 | Engine (cpui/taffy) | present | all surfaces lay out through `Ui` |
-| Canonical region contract | established (PR #1020) | `docs/design/cpui-app-shell-layout.md` — region dimensions, flex, min/max, overflow/clip, z-order derived from the TS shell sources |
-| Product regions on real layout | established (PR #1020) | `shell.rs`: sidebar resizable 208..window-640 (default 256, persisted `herdr-t3:sidebar-width`), header fixed at the 52 px contract row, right panel drag-resizable 360..70 % window (persisted `herdr-t3:right-panel-width`), pane canvas renders `pane_canvas_view` normalized frames with `CANVAS_PAD` + emphasis hairlines; fixed 320×200 cells / fixed 340 px panel / dev topbar removed |
-| Split/resize propagation | established (code path; live evidence rides #938) | shell-level split resize (sidebar/right-panel drag + arrow keys → layout → persist) works; pane rects are herdr-owned fractions — the Web canonical has **no interactive split-drag** (`layout.set_split_ratio`/`pane.resize` have no TS caller; splits change via herdr keybindings/RPC inside the terminal). Window/pane resize propagates through the real path: paint rect → `TerminalHost::paint` → `measure_host` on size/dpr change → `HostAction::Resize` → `terminal_resize` attach frame (`terminal_host.rs`, `terminal/attach.rs`). Live `terminal_resize` observation is part of the #938 isolated-session evidence |
-
-**Verdict: established — region contract documented, product chrome is
-real resizable layout, and pane resize propagates to the pty through
-the paint→measure→attach path; the earlier "pane split-tree resize"
-row was premised on a Web feature that does not exist (no split-drag
-caller in `src/`).** Child issue: #1015.
+| Canonical region contract | established (PR #1020) | `docs/design/cpui-app-shell-layout.md` — necessary, not sufficient |
+| Real product shell structure | **in progress** | sidebar/header/canvas/right-panel rebuilt per `cpui-shell-inventory.md` §2 |
+| Split/resize propagation | established (code path; live evidence rides #938) | shell-level split resize works; pane rects are herdr-owned fractions — the Web canonical has **no interactive split-drag** |
 
 ## L1c — Rendering & Input
 
