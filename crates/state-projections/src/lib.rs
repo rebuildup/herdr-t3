@@ -235,7 +235,6 @@ pub fn panel_focused_pane<'a>(
         .unwrap_or(&[])
         .iter()
         .find(|p| opt_str(&p.pane_id) == layout_fid)
-        .copied()
         .or(view.focused_pane)
 }
 
