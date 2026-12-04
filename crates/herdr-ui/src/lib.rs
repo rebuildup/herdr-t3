@@ -228,7 +228,11 @@ pub fn run() {
                 ui_rpc::start(handle, cx);
             }
             Err(e) => {
-                eprintln!("herdr-ui: failed to open main window: {e}");
+                // anyhow Debug prints the full context chain — Display
+                // alone shows only the outermost context (e.g.
+                // "Creating DirectX renderer") and hides the HRESULT
+                // that actually failed (issue #1057).
+                eprintln!("herdr-ui: failed to open main window: {e:?}");
                 cx.quit();
             }
         }
