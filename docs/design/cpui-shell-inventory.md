@@ -140,9 +140,12 @@ Electron dev bridge retains connected remote sessions; fresh CPUI shows
 local-only until selection — both canonical, different connection
 state). Deterministic local shell is pixel-matched; sidebar remote
 pixel-parity is environmentally non-deterministic and verified
-structurally instead. L1b NOT ESTABLISHED — interactive features
-(⋯ menu, rename/prompt, context menus, keep-mounted surfaces, icon
-variants) and detail polish remain.
+structurally instead. L1b NOT ESTABLISHED — interactive features now
+largely ported (⋯ dropdown, all four context menus, RenameDialog +
+inline tab rename, PaneMessageDialog); remaining: panel surfaces +
+Details…/Copy items, keep-mounted surfaces, icon variants, add-surface
+menu, `SidebarControl`, connection note, live organize map, detail
+polish.
 
 ## 1. Region inventory — canonical vs CPUI product path
 
@@ -172,9 +175,9 @@ variants) and detail polish remain.
 | Connection note (`Connecting to herdr…` / `Bridge disconnected — retrying…`) | absent | MISSING — needs bridge connection state on the host |
 | Empty states: `No workspaces found` (search), `No workspaces yet` + CTA (bridge open, snapshots settled) | `No workspaces` plain text | REPLACE |
 | Workspace list: **flat** when ≤1 machine or searching; **machine folder groups** when >1 machine (folder header: Monitor/WifiOff icon + label + count + chevron, collapse toggle, hover "+" new-workspace, context menu Connect/Disconnect/New workspace here) | invented `Machines` / `Workspaces` text headings + flat machine rows + flat workspace rows | REPLACE — remove invented headings entirely |
-| `WorkspaceRow`: two-line row — `AgentIdentityIcon` sm + title (`workspaceTitle` incl. branch) + meta (`branch · {t}t · {p}p · machine label` on flat rows); active = `bg-sidebar-row-active` + medium + light ring; click → `selectWorkspace` + focus handoff; context menu (Focus/Rename/New workspace here/Copy ID/Close) | one-line `clickable_row` text rows, `· status` suffix, `number. label` title | REPLACE |
+| `WorkspaceRow`: two-line row — `AgentIdentityIcon` sm + title (`workspaceTitle` incl. branch) + meta (`branch · {t}t · {p}p · machine label` on flat rows); active = `bg-sidebar-row-active` + medium + light ring; click → `selectWorkspace` + focus handoff; context menu (Focus/Rename/New workspace here/Copy ID/Close) | two-line row + status icon + meta; click → select+navigate; context menu (Focus/New-workspace-here/Rename…/Close) | implemented — Copy workspace ID remains (no public clipboard-write API); Rename… opens RenameDialog |
 | Workspace drag-reorder (`workspace.move`) | absent | interaction gap — record (HTML5 DnD has no CPUI equivalent yet; same class as pane drag-swap) |
-| Rename dialog / close confirm dialog | absent | L2 dialog dependency — record |
+| Rename dialog / close confirm dialog | `RenameDialog` ported (workspace/tab/pane via `bridge.rename`); inline tab rename (double-click) | implemented — close-confirm dialog remains |
 | Agents shelves: bottom dock (md+) / inline (<md) — Attention/Done/Working/Idle/Snoozed/Settled `CollapsibleSectionHeader`s (chevron+label+count, persisted `herdr-t3:sidebar:agents:{section}`, attention default open), `AgentRow`s (identity glyph + context line + work-target line + meta), `ShowMoreButton` progressive disclosure, route-agent pinning | absent entirely | MISSING — `state_projections` already ports `collect_agent_entries`/`partition_agents`/`shelf_rows`/labels; needs live organize map (inbox plugin projection) |
 | `AgentRow` context menu + `AgentHoverCard` tooltip + organize actions (plugin-backed) | absent | L2 menu/tooltip + plugin boundary — record |
 | `SidebarChromeFooter`: attention aggregate (blocked count → first blocked workspace) + Settings icon | absent | MISSING |
@@ -184,12 +187,12 @@ variants) and detail polish remain.
 | Canonical | CPUI today | Verdict |
 | --- | --- | --- |
 | `WorkspaceBreadcrumb` machine › `workspaceTitle · branch` (MiddleTruncate) | text `machine › N. label` | REPLACE — breadcrumb component, branch, no `N.` prefix invention |
-| `TabStrip`: hairline + horizontal scroller (overflow fade + chevrons), tab pills (`AgentIdentityIcon` + label, selected = accent+inset ring, hover-reveal × close on inactive / always on active), drag-reorder, context menu, "+" new-tab `HeaderIconButton`, inline rename | simple `clickable_row` pills, no icons/close/new-tab/scroll | REPLACE |
+| `TabStrip`: hairline + horizontal scroller (overflow fade + chevrons), tab pills (`AgentIdentityIcon` + label, selected = accent+inset ring, hover-reveal × close on inactive / always on active), drag-reorder, context menu, "+" new-tab `HeaderIconButton`, inline rename | pills + close + "+" + context menu + inline rename (double-click) | implemented — drag-reorder, scroller overflow fade/chevrons, hover-reveal × remain gaps |
 | Focused-pane summary (`title · agent` + `AgentStatusBadge`, tooltip `PaneStatusDetail`) | plain `title · status` text | REPLACE |
-| Zoomed → "Zoomed" secondary button (`pane.zoom` toggle) | absent | MISSING |
-| Split right/down direct icon buttons (sm+) | absent | MISSING |
+| Zoomed → "Zoomed" secondary button (`pane.zoom` toggle) | compact secondary button wired to `pane.zoom` | implemented |
+| Split right/down direct icon buttons (sm+) | ArrowRight/ArrowDown icon buttons wired to `pane.split` | implemented — icon variants (Columns2/Rows2) are approximations |
 | `ContextCardTrigger` | absent | L3 composite — record dependency |
-| Overflow "⋯" `DropdownMenu` (split/swap/focus-next/close/zoom/rename/message/details + 17 panel surfaces + close tab) | absent | MISSING — menu primitive + surface-open wiring |
+| Overflow "⋯" `DropdownMenu` (split/swap/focus-next/close/zoom/rename/message/details + 17 panel surfaces + close tab) | anchored dropdown: split/swap/focus-next/close/zoom + rename tab/pane + prompt/send + light-dismiss | implemented RPC/dialog subset — Details… + 17 panel surfaces remain (unported surfaces) |
 | Windows caption buttons (WCO) | `#[cfg(windows)] caption_buttons` present | keep |
 
 ### 1.5 Canvas (`WorkspaceCanvas`)
@@ -198,10 +201,10 @@ variants) and detail polish remain.
 | --- | --- | --- |
 | Session-state branches via `resolveCanvasSession`: bridge / connecting / loading / stale / down / disabled / error / no-workspaces / no-panes / live — distinct `Empty`/`role=status` presentations with actions | only "No panes in this workspace" | REPLACE — port `canvasState.ts` resolution + Empty presentations |
 | Pane frames: `paneCanvasView` fractions, hairline emphasis (none/focused/unfocused), `overflow-hidden`, title tooltip, click→focus, operator-role promotion on real input intent | frames + hairlines + terminal mount + click activate | mostly keep — verify operator/writable semantics vs #584 (observe vs attach) |
-| Pane context menu (Focus/Split right/down/Zoom/Details/Copy output/Close pane) | absent | L2 menu — record |
+| Pane context menu (Focus/Split right/down/Zoom/Details/Copy output/Close pane) | anchored menu: Focus/Split right/down/Zoom-Rename…/Close pane + light-dismiss | implemented — Details…/Copy output… remain (unported surfaces) |
 | Pane drag-swap (`pane.swap`) | absent | recorded gap (no pointer-drag DnD) |
 | `WorkspaceContextCard` overlay for focused agent pane | absent | L3 composite — record |
-| `PaneMessageDialog` / `PaneCopyDialog` | absent | L2 dialogs — record |
+| `PaneMessageDialog` / `PaneCopyDialog` | `PaneMessageDialog` ported (agent.prompt / pane.send_text+send_keys, Cmd+Enter) | implemented — `PaneCopyDialog` (Copy output…) remains |
 | ⌘/Ctrl+Alt+Arrow `pane.focus_direction` chord | `focused_pane()` exists in shell; chord wiring in shortcuts | verify |
 
 ### 1.6 Right panel (`RightPanel` + `rightPanelStore`)
