@@ -371,10 +371,14 @@ local-only until selection — both canonical, different connection
 state). Deterministic local shell is pixel-matched; sidebar remote
 pixel-parity is environmentally non-deterministic and verified
 structurally instead. L1b NOT ESTABLISHED — interactive features now
-largely ported (⋯ dropdown, all four context menus, RenameDialog +
-inline tab rename, PaneMessageDialog); remaining: panel surfaces +
-Details…/Copy items, keep-mounted surfaces, icon variants, add-surface
-menu, `SidebarControl`, connection note, live organize map, detail
+largely ported (⋯ dropdown with icons, all four context menus with
+icons + clipboard items, RenameDialog + inline tab rename,
+PaneMessageDialog/PaneCopyDialog, canvas session states, agent hover
+card); remaining: inbox organize wiring (live organize map + agent
+menu organize section), `ContextCardTrigger`/`WorkspaceContextCard`
+(L3 composites), drag interactions (workspace/tab/pane reorder+swap —
+no CPUI DnD primitive), overflow chevrons (vertical-only scroll),
+remaining surface contents, connection-note `closed` leg, detail
 polish.
 
 ## 1. Region inventory — canonical vs CPUI product path
@@ -392,9 +396,9 @@ polish.
 
 | Canonical | CPUI today | Verdict |
 | --- | --- | --- |
-| drag-region row; brand wordmark button (`hoxay`, → `#/`) | `ui.heading("hoxay")` static text, no navigation | REPLACE — real button + route |
-| Electron-only history back/forward buttons (`canNavigateHistory`) | absent | MISSING |
-| Machine pill (`Badge outline`) when route=workspace & machines>1 | absent | MISSING |
+| drag-region row; brand wordmark button (`hoxay`, → `#/`) | `chrome_header` brand row → `router.navigate("#/")` | implemented |
+| Electron-only history back/forward buttons (`canNavigateHistory`) | `history_button` ×2 wired to `router.navigate_history` with `can_navigate_history` gating | implemented |
+| Machine pill (`Badge outline`) when route=workspace & machines>1 | pill row gated on `machines.len() > 1` + active-route machine label | implemented |
 | Mobile `SidebarTrigger` | n/a (desktop target) | N/A |
 
 ### 1.3 Sidebar body (`WorkspaceSidebarBody`)
@@ -429,7 +433,7 @@ polish.
 
 | Canonical | CPUI today | Verdict |
 | --- | --- | --- |
-| Session-state branches via `resolveCanvasSession`: bridge / connecting / loading / stale / down / disabled / error / no-workspaces / no-panes / live — distinct `Empty`/`role=status` presentations with actions | only "No panes in this workspace" | REPLACE — port `canvasState.ts` resolution + Empty presentations |
+| Session-state branches via `resolveCanvasSession`: bridge / connecting / loading / stale / down / disabled / error / no-workspaces / no-panes / live — distinct `Empty`/`role=status` presentations with actions | `resolve_canvas_session` + `canvas_empty`/`canvas_status` (`ddc44619`) — disabled/stale/down/error/connecting/loading/no-workspaces/no-panes/live all render with canonical actions (Reconnect/Open Connections/New workspace) | implemented — `bridge` kind unreachable (in-process host, recorded); `Empty` chrome approximated |
 | Pane frames: `paneCanvasView` fractions, hairline emphasis (none/focused/unfocused), `overflow-hidden`, title tooltip, click→focus, operator-role promotion on real input intent | frames + hairlines + terminal mount + click activate | mostly keep — verify operator/writable semantics vs #584 (observe vs attach) |
 | Pane context menu (Focus/Split right/down/Zoom/Details/Copy output/Close pane) | anchored menu: canonical order — Focus/Split right/down/Zoom/Details…/Copy output…/sep/Close pane + light-dismiss + item icons | implemented — Details… opens `agent-details:{pane}` surface; Copy output… opens `PaneCopyDialog` port; icons ported with cpui-icons approximations (Mouse/Compare/SingleColumn/Expand/Info/Copy/Close — no Columns2/Rows2/Maximize2/MousePointerClick/X equivalents); Split rows' stray destructive styling removed (canonical plain); tab context menu icons likewise (Mouse/Edit/ChevronLeft/ChevronRight/Close) |
 | Pane drag-swap (`pane.swap`) | absent | recorded gap (no pointer-drag DnD) |
