@@ -24,7 +24,9 @@
 //!   (`decode_client_frame`) — the same acceptance set the WS ingress
 //!   applies.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
@@ -295,6 +297,15 @@ pub struct BridgeHost {
     /// acts on the post-mutation snapshot, not the stale pre-RPC canvas
     /// (issue #684).
     snapshot_seq: u64,
+    /// Active rename target — `(kind, id, label, machine)` where kind is
+    /// `workspace`/`tab`/`pane` (the `RenameDialog` port, #1015). Set by
+    /// a menu's Rename… item; the shell renders the dialog and clears
+    /// on submit/cancel. `Rc<RefCell>` so menu closures and the dialog
+    /// share open-state without `&mut` borrow chains.
+    pub rename: Rc<RefCell<Option<(String, String, String, String)>>>,
+    /// Editable draft for the rename dialog's `ui.text_input` — seeded
+    /// from the target label on open, read on submit.
+    pub rename_draft: Rc<RefCell<String>>,
 }
 
 impl BridgeHost {
@@ -400,6 +411,8 @@ impl BridgeHost {
             ready_marked: false,
             forensics: None,
             snapshot_seq: 0,
+            rename: Rc::new(RefCell::new(None)),
+            rename_draft: Rc::new(RefCell::new(String::new())),
         }
     }
 
@@ -1211,6 +1224,8 @@ mod tests {
             ready_marked: false,
             forensics: None,
             snapshot_seq: 0,
+            rename: Rc::new(RefCell::new(None)),
+            rename_draft: Rc::new(RefCell::new(String::new())),
         }
     }
 

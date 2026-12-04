@@ -678,6 +678,12 @@ impl ShellView {
         if let Some((pm, pid)) = pending_act {
             host.activate(bridge, &pm, &pid);
         }
+        // Rename dialog — `RenameDialog` port; `bridge.rename` set by a
+        // menu's Rename… item, cleared on submit/cancel.
+        let rename_target = bridge.rename.borrow().clone();
+        if let Some((kind, id, label, machine)) = rename_target {
+            rename_dialog(ui, bridge, &kind, &id, &label, &machine);
+        }
         // Sidebar shelf-expansion writes persist through the single
         // storage owner (`LocalStorage` rewrites the whole document).
         for (key, expanded) in self.sidebar_view.take_shelf_writes() {
@@ -1248,6 +1254,21 @@ fn tab_context_menu(
                         bridge.focus_tab(&m2, &tid2);
                     }))
                 });
+                // Rename… — opens the shared `RenameDialog` via
+                // `bridge.rename` (label from the tab's own info).
+                item(ui, "Rename…", true, false, {
+                    let tab_label = view
+                        .tabs
+                        .iter()
+                        .find(|t| t.tab_id.as_deref() == Some(tab_id))
+                        .and_then(|t| t.label.clone())
+                        .unwrap_or_default();
+                    let rn = bridge.rename.clone();
+                    let (m3, t3, l3) = (m.clone(), tid.clone(), tab_label);
+                    Some(Box::new(move || {
+                        *rn.borrow_mut() = Some(("tab".to_string(), t3, l3, m3));
+                    }))
+                });
                 // Move left/right — `tab.move` pre-removal insert_index.
                 let idx = index.unwrap_or(0);
                 item(ui, "Move left", idx > 0, false, {
@@ -1376,6 +1397,118 @@ fn pane_context_menu(
                     let p = serde_json::json!({"pane_id":pid});
                     Some(rpc("pane.close", p))
                 });
+            });
+    });
+}
+
+/// `RenameDialog` — centered modal for workspace/tab/pane rename
+/// (#1015). Title "Rename {kind}", description, `ui.text_input` seeded
+/// from the label, Cancel/Save. Submit sends `{kind}.rename` with the
+/// kind's id key + trimmed label; empty/cancel just closes.
+fn rename_dialog(
+    ui: &mut Ui<'_>,
+    bridge: &BridgeHost,
+    kind: &str,
+    id: &str,
+    label: &str,
+    machine: &str,
+) {
+    let t = crate::tokens::tokens(ui.theme().is_dark());
+    let (win_w, win_h) = ui.window_size();
+    // Seed the draft from the target label on open.
+    {
+        let mut d = bridge.rename_draft.borrow_mut();
+        if d.is_empty() && !label.is_empty() {
+            *d = label.to_string();
+        }
+    }
+    let method = format!("{kind}.rename");
+    let param_key = format!("{kind}_id");
+    let m = machine.to_string();
+    let id_owned = id.to_string();
+
+    // Backdrop + centered card.
+    ui.overlay(cpui::Place::Fill).children(|ui| {
+        ui.column()
+            .w_fill()
+            .h_fill()
+            .items_center()
+            .justify_center()
+            .bg(t.background.alpha(0.6))
+            .children(|ui| {
+                let mut submitted = false;
+                let mut cancelled = false;
+                ui.column()
+                    .w(360.0)
+                    .rounded(10.0)
+                    .border(1.0, t.border)
+                    .bg(t.popover)
+                    .p(16.0)
+                    .gap(10.0)
+                    .children(|ui| {
+                        ui.text(format!("Rename {kind}"))
+                            .text_size(15.0)
+                            .font_medium()
+                            .text_color(t.foreground);
+                        ui.text(format!("Shown in the {kind} list and tab strip."))
+                            .text_size(12.0)
+                            .text_color(t.muted_foreground);
+                        // Editable draft via rename_draft RefCell.
+                        let draft = bridge.rename_draft.clone();
+                        let mut value = draft.borrow().clone();
+                        let mut input = ui.text_input(&mut value).w_fill();
+                        input = input.placeholder("Name");
+                        let resp = input.response();
+                        // Write edits back to the shared draft.
+                        *draft.borrow_mut() = value.clone();
+                        let _ = resp;
+                        // Enter submits, Escape cancels.
+                        let pressed = ui.input().keys.clone();
+                        if pressed.contains(&Key::Enter) {
+                            submitted = true;
+                        }
+                        if pressed.contains(&Key::Escape) {
+                            cancelled = true;
+                        }
+                        ui.row().justify_end().gap(8.0).children(|ui| {
+                            let mut btn = |ui: &mut Ui<'_>, label: &str, primary: bool, act: &str| {
+                                let (_, r) = ui
+                                    .row()
+                                    .h(30.0)
+                                    .px(12.0)
+                                    .items_center()
+                                    .rounded(6.0)
+                                    .when(primary, |x| x.bg(t.primary).hover(|s| s.bg(t.primary)))
+                                    .when(!primary, |x| x.border(1.0, t.border).hover(|s| s.bg(t.muted)))
+                                    .children_with_response(|ui| {
+                                        ui.text(label.to_string())
+                                            .text_size(13.0)
+                                            .text_color(if primary { t.primary_foreground } else { t.foreground });
+                                    });
+                                if r.hovered() {
+                                    ui.set_cursor(CursorIcon::Pointer);
+                                }
+                                if r.clicked() {
+                                    if act == "save" { submitted = true; } else { cancelled = true; }
+                                }
+                            };
+                            btn(ui, "Cancel", false, "cancel");
+                            btn(ui, "Save", true, "save");
+                        });
+                    });
+                if submitted {
+                    let label_new = bridge.rename_draft.borrow().trim().to_string();
+                    if !label_new.is_empty() {
+                        let params = serde_json::json!({ param_key: id_owned, "label": label_new });
+                        let _ = bridge.rpc(&m, &method, params);
+                    }
+                    *bridge.rename.borrow_mut() = None;
+                    *bridge.rename_draft.borrow_mut() = String::new();
+                } else if cancelled {
+                    *bridge.rename.borrow_mut() = None;
+                    *bridge.rename_draft.borrow_mut() = String::new();
+                }
+                let _ = (win_w, win_h);
             });
     });
 }
