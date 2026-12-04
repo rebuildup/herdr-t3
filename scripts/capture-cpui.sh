@@ -215,7 +215,7 @@ mkdir -p "$OUT"
 # The window can take a moment to become on-screen/listed under load;
 # retry briefly before failing.
 WIN_ID=""
-for i in 1 2 3 4 5; do
+for i in $(seq 1 12); do
   WIN_ID="$(swift "$REPO_ROOT/scripts/gpui-window-id.swift" "$APP_PID" | head -1)"
   [[ "$WIN_ID" =~ ^[0-9]+$ ]] && break
   sleep 1
