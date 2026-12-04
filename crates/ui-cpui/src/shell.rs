@@ -15,20 +15,18 @@ use cpui::{CursorIcon, IconName, Key, Ui};
 use protocol_codec::{SessionSnapshot, TabInfo};
 use serde_json::Number;
 use state_projections::notices::{AttentionTracker, NoticeStore};
-use state_projections::{
-    derive_workspace, pane_canvas_view, pane_title, workspace_title,
-};
+use state_projections::{derive_workspace, pane_canvas_view, pane_title, workspace_title};
 
 use crate::bridge_host::{BridgeHost, WT_ID_PREFIX};
 use crate::components::notice_toasts::toast_entry_for_notice;
 use crate::components::toast::{now_ms, ToastAutoDismiss, ToastEntry, ToastManager};
-use crate::worktrees::WorktreeIndex;
 use crate::mount::MountCx;
 use crate::right_panel::{scope_key, RightPanelStore};
 use crate::router::{Router, ShellRoute};
 use crate::surface_data::SurfaceDataHost;
 use crate::terminal_host::TerminalHost;
 use crate::tokens::tokens;
+use crate::worktrees::WorktreeIndex;
 
 /* --------------------- shell region metrics (#1015) --------------------
  * `docs/design/cpui-app-shell-layout.md` §2 — the CPUI contract values,
@@ -229,12 +227,9 @@ impl ToastState {
                 .iter()
                 .find(|m| m.id.as_deref() == Some(machine.as_str()))
                 .and_then(|m| m.label.clone());
-            let drafts = self.tracker.observe(
-                machine,
-                snapshot,
-                branches,
-                label.as_deref(),
-            );
+            let drafts = self
+                .tracker
+                .observe(machine, snapshot, branches, label.as_deref());
             for draft in drafts {
                 let id = self.store.push(draft);
                 if let Some(notice) = self.store.notices().iter().find(|n| n.id == id) {
@@ -541,12 +536,9 @@ impl ShellView {
                 );
             }
         }
-        self.panel.data.sessions_drive_tick(
-            bridge,
-            &machine,
-            &scope,
-            &mut self.panel.cx.events,
-        );
+        self.panel
+            .data
+            .sessions_drive_tick(bridge, &machine, &scope, &mut self.panel.cx.events);
         // The drive ticks inside `ui()`, which only runs on painted
         // frames — an occluded/headless window stops invalidating and
         // the drive would stall forever. `request_repaint` keeps
@@ -598,9 +590,7 @@ impl ShellView {
         } = self;
         // Route-selected `(machine, workspace)` for sidebar row/shelf
         // active state — `None` until a workspace route resolves.
-        let active_route = route_workspace
-            .as_deref()
-            .map(|ws| (machine.as_str(), ws));
+        let active_route = route_workspace.as_deref().map(|ws| (machine.as_str(), ws));
         ui.row().w_fill().h_fill().children(|ui| {
             if *sidebar_open {
                 // Engine-native rail: drag + arrow keys + a11y splitter,
@@ -724,11 +714,7 @@ impl Default for ShellView {
 
 /// Clickable sidebar/canvas row: rounded hover surface, pointer cursor,
 /// returns whether it was activated this frame.
-fn clickable_row(
-    ui: &mut Ui<'_>,
-    selected: bool,
-    content: impl FnOnce(&mut Ui<'_>),
-) -> bool {
+fn clickable_row(ui: &mut Ui<'_>, selected: bool, content: impl FnOnce(&mut Ui<'_>)) -> bool {
     let theme = ui.theme();
     let row = ui
         .row()
@@ -901,9 +887,7 @@ fn workspace_header(
                     ui.text(machine_label.clone())
                         .text_sm()
                         .text_color(theme.muted_foreground);
-                    ui.text("›")
-                        .text_sm()
-                        .text_color(theme.muted_foreground);
+                    ui.text("›").text_sm().text_color(theme.muted_foreground);
                     ui.text(ws_display).text_sm().font_medium();
                 });
 
@@ -958,22 +942,25 @@ fn workspace_header(
                         let pane_id = pane.pane_id.clone().unwrap_or_default();
                         let m = machine.to_string();
                         let sec_fg = theme.secondary_foreground;
-                        header_button(ui, true, |ui| {
-                            // Minimize2 has no IconName variant yet —
-                            // ArrowDown approximates the unzoom glyph.
-                            icon(ui, IconName::ArrowDown, 14.0, sec_fg);
-                            if win_w >= 640.0 {
-                                ui.text("Zoomed")
-                                    .text_size(12.0)
-                                    .text_color(sec_fg);
-                            }
-                        }, move || {
-                            let _ = bridge.rpc(
-                                &m,
-                                "pane.zoom",
-                                serde_json::json!({ "pane_id": pane_id }),
-                            );
-                        });
+                        header_button(
+                            ui,
+                            true,
+                            |ui| {
+                                // Minimize2 has no IconName variant yet —
+                                // ArrowDown approximates the unzoom glyph.
+                                icon(ui, IconName::ArrowDown, 14.0, sec_fg);
+                                if win_w >= 640.0 {
+                                    ui.text("Zoomed").text_size(12.0).text_color(sec_fg);
+                                }
+                            },
+                            move || {
+                                let _ = bridge.rpc(
+                                    &m,
+                                    "pane.zoom",
+                                    serde_json::json!({ "pane_id": pane_id }),
+                                );
+                            },
+                        );
                     }
                 }
 
@@ -1016,7 +1003,9 @@ fn workspace_header(
                     .rounded(6.0)
                     .hover(|s| s.bg(theme.muted))
                     .children_with_response(|ui| {
-                        ui.text("⋯").text_size(14.0).text_color(theme.muted_foreground);
+                        ui.text("⋯")
+                            .text_size(14.0)
+                            .text_color(theme.muted_foreground);
                     });
                 if more.hovered() {
                     ui.set_cursor(CursorIcon::Pointer);
@@ -1066,11 +1055,7 @@ fn header_button(
 }
 
 /// `HeaderIconButton` — 28px ghost icon button (`size-7` equivalent).
-fn header_icon_button(
-    ui: &mut Ui<'_>,
-    icon_name: IconName,
-    on_click: impl FnOnce(),
-) {
+fn header_icon_button(ui: &mut Ui<'_>, icon_name: IconName, on_click: impl FnOnce()) {
     let theme = ui.theme();
     let row = ui
         .row()
@@ -1116,89 +1101,100 @@ fn tab_strip(
         .gap(4.0)
         .overflow_hidden()
         .children(|ui| {
-            ui.row().items_center().gap(4.0).overflow_hidden().children(|ui| {
-                for tab in tabs {
-                    let tab_id = tab.tab_id.clone().unwrap_or_default();
-                    if tab_id.is_empty() {
-                        continue;
-                    }
-                    let label = tab
-                        .label
-                        .clone()
-                        .or_else(|| number_label(tab.number.as_ref()))
-                        .unwrap_or_else(|| "tab".into());
-                    let status = tab.agent_status.clone().unwrap_or_default();
-                    let selected = tab_id == active_tab_id;
-                    let m = machine.to_string();
-                    let tid = tab_id.clone();
-                    // Pill: `relative flex min-w-0 shrink-0 items-center
-                    // gap-1.5 rounded-md px-2 py-1 pe-7 text-sm`.
-                    let pill = ui
-                        .row()
-                        .items_center()
-                        .gap(6.0)
-                        .px(8.0)
-                        .py(4.0)
-                        .pr(8.0)
-                        .rounded(6.0)
-                        .border(1.0, if selected { theme.border } else { theme.border.alpha(0.0) })
-                        .when(selected, |r| r.bg(theme.accent))
-                        .when(!selected, |r| r.hover(|s| s.bg(theme.muted)))
-                        .children_with_response(|ui| {
-                            crate::components::agent_status::render_identity(
-                                ui,
-                                &serde_json::json!({
-                                    "agent": "",
-                                    "status": status,
-                                    "size": "sm",
-                                }),
-                                &[],
-                                cx,
-                            );
-                            ui.text(label)
-                                .text_size(14.0)
-                                .when(selected, |x| x.font_medium())
-                                .text_color(if selected {
-                                    theme.foreground
+            ui.row()
+                .items_center()
+                .gap(4.0)
+                .overflow_hidden()
+                .children(|ui| {
+                    for tab in tabs {
+                        let tab_id = tab.tab_id.clone().unwrap_or_default();
+                        if tab_id.is_empty() {
+                            continue;
+                        }
+                        let label = tab
+                            .label
+                            .clone()
+                            .or_else(|| number_label(tab.number.as_ref()))
+                            .unwrap_or_else(|| "tab".into());
+                        let status = tab.agent_status.clone().unwrap_or_default();
+                        let selected = tab_id == active_tab_id;
+                        let m = machine.to_string();
+                        let tid = tab_id.clone();
+                        // Pill: `relative flex min-w-0 shrink-0 items-center
+                        // gap-1.5 rounded-md px-2 py-1 pe-7 text-sm`.
+                        let pill = ui
+                            .row()
+                            .items_center()
+                            .gap(6.0)
+                            .px(8.0)
+                            .py(4.0)
+                            .pr(8.0)
+                            .rounded(6.0)
+                            .border(
+                                1.0,
+                                if selected {
+                                    theme.border
                                 } else {
-                                    theme.muted_foreground
-                                });
-                            // Close affordance — canonical reveals on the
-                            // active tab and on hover elsewhere; the
-                            // hover-reveal leg is a recorded gap.
-                            if selected {
-                                let (_, close) = ui
-                                    .row()
-                                    .w(24.0)
-                                    .h(24.0)
-                                    .items_center()
-                                    .justify_center()
-                                    .rounded(4.0)
-                                    .hover(|s| s.bg(theme.muted))
-                                    .children_with_response(|ui| {
-                                        icon(ui, IconName::Close, 12.0, theme.muted_foreground);
+                                    theme.border.alpha(0.0)
+                                },
+                            )
+                            .when(selected, |r| r.bg(theme.accent))
+                            .when(!selected, |r| r.hover(|s| s.bg(theme.muted)))
+                            .children_with_response(|ui| {
+                                crate::components::agent_status::render_identity(
+                                    ui,
+                                    &serde_json::json!({
+                                        "agent": "",
+                                        "status": status,
+                                        "size": "sm",
+                                    }),
+                                    &[],
+                                    cx,
+                                );
+                                ui.text(label)
+                                    .text_size(14.0)
+                                    .when(selected, |x| x.font_medium())
+                                    .text_color(if selected {
+                                        theme.foreground
+                                    } else {
+                                        theme.muted_foreground
                                     });
-                                if close.hovered() {
-                                    ui.set_cursor(CursorIcon::Pointer);
+                                // Close affordance — canonical reveals on the
+                                // active tab and on hover elsewhere; the
+                                // hover-reveal leg is a recorded gap.
+                                if selected {
+                                    let (_, close) = ui
+                                        .row()
+                                        .w(24.0)
+                                        .h(24.0)
+                                        .items_center()
+                                        .justify_center()
+                                        .rounded(4.0)
+                                        .hover(|s| s.bg(theme.muted))
+                                        .children_with_response(|ui| {
+                                            icon(ui, IconName::Close, 12.0, theme.muted_foreground);
+                                        });
+                                    if close.hovered() {
+                                        ui.set_cursor(CursorIcon::Pointer);
+                                    }
+                                    if close.clicked() {
+                                        let _ = bridge.rpc(
+                                            &m,
+                                            "tab.close",
+                                            serde_json::json!({ "tab_id": tid }),
+                                        );
+                                    }
                                 }
-                                if close.clicked() {
-                                    let _ = bridge.rpc(
-                                        &m,
-                                        "tab.close",
-                                        serde_json::json!({ "tab_id": tid }),
-                                    );
-                                }
-                            }
-                        });
-                    let (_, pill_response) = pill;
-                    if pill_response.hovered() {
-                        ui.set_cursor(CursorIcon::Pointer);
+                            });
+                        let (_, pill_response) = pill;
+                        if pill_response.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        if pill_response.clicked() {
+                            bridge.focus_tab(machine, &tab_id);
+                        }
                     }
-                    if pill_response.clicked() {
-                        bridge.focus_tab(machine, &tab_id);
-                    }
-                }
-            });
+                });
             // `HeaderIconButton` "New tab" — `tab.create` on the routed
             // workspace.
             if !workspace_id.is_empty() {
@@ -1360,11 +1356,7 @@ fn pane_frame(
     // focused → foreground/15 (dark /30), unfocused → border/40.
     let hairline = match pane_view.emphasis {
         Emphasis::None => None,
-        Emphasis::Focused => Some(
-            theme
-                .foreground
-                .alpha(if dark { 0.30 } else { 0.15 }),
-        ),
+        Emphasis::Focused => Some(theme.foreground.alpha(if dark { 0.30 } else { 0.15 })),
         Emphasis::Unfocused => Some(theme.border.alpha(0.4)),
     };
 
@@ -1390,9 +1382,7 @@ fn pane_frame(
                     }
                     ui.text(format!(
                         "terminal closed{}",
-                        dead_reason
-                            .map(|r| format!(": {r}"))
-                            .unwrap_or_default()
+                        dead_reason.map(|r| format!(": {r}")).unwrap_or_default()
                     ))
                     .text_sm()
                     .text_color(theme.muted_foreground);
@@ -1424,15 +1414,15 @@ fn pane_frame(
 /// per the contract; the value persists on release.
 fn panel_resize_handle(ui: &mut Ui<'_>, panel: &mut PanelState, max_w: f32) {
     let theme = ui.theme();
-    let ((), response) = ui
-        .column()
-        .w(5.0)
-        .h_fill()
-        .children_with_response(|ui| {
-            ui.column().w_fill().h_fill().justify_center().children(|ui| {
+    let ((), response) = ui.column().w(5.0).h_fill().children_with_response(|ui| {
+        ui.column()
+            .w_fill()
+            .h_fill()
+            .justify_center()
+            .children(|ui| {
                 ui.column().w(1.0).h_fill().bg(theme.border);
             });
-        });
+    });
     if response.hovered() {
         ui.set_cursor(CursorIcon::ResizeHorizontal);
     }
@@ -1445,8 +1435,8 @@ fn panel_resize_handle(ui: &mut Ui<'_>, panel: &mut PanelState, max_w: f32) {
     if let Some(drag) = panel.panel_drag.as_mut() {
         if ui.input().down {
             if let Some((x, _)) = ui.input().pointer {
-                panel.panel_width = (drag.start_width + (drag.start_x - x))
-                    .clamp(PANEL_MIN_WIDTH, max_w);
+                panel.panel_width =
+                    (drag.start_width + (drag.start_x - x)).clamp(PANEL_MIN_WIDTH, max_w);
             }
         } else {
             panel.panel_drag = None;
@@ -1557,15 +1547,14 @@ fn right_panel(
             ui.column().w_fill().h(1.0).bg(theme.border);
 
             // Active surface content.
-            ui.column().w_fill().h_fill().children(|ui| {
-                match active.as_ref().map(|s| s.kind()) {
+            ui.column()
+                .w_fill()
+                .h_fill()
+                .children(|ui| match active.as_ref().map(|s| s.kind()) {
                     Some("machines") => machines_surface(ui, panel, bridge, machine),
                     Some("sessions") => sessions_surface(ui, panel, bridge, machine, scope),
                     Some(kind) => {
-                        let title = active
-                            .as_ref()
-                            .map(|s| s.title())
-                            .unwrap_or("Surface");
+                        let title = active.as_ref().map(|s| s.title()).unwrap_or("Surface");
                         ui.column()
                             .w_fill()
                             .h_fill()
@@ -1582,8 +1571,7 @@ fn right_panel(
                             });
                     }
                     None => {}
-                }
-            });
+                });
         });
 
     // Drain component click events — route by the active surface kind:
@@ -1599,40 +1587,21 @@ fn right_panel(
         if active_kind == Some("sessions") {
             let snapshot = bridge.snapshots.get(machine);
             panel.data.sessions_action(
-                bridge,
-                machine,
-                scope,
-                &event,
-                now,
-                snapshot,
-                router,
-                machine,
+                bridge, machine, scope, &event, now, snapshot, router, machine,
             );
         } else {
-            panel
-                .data
-                .machines_action(bridge, machine, &event, now);
+            panel.data.machines_action(bridge, machine, &event, now);
         }
     }
 }
 
 /// `machines.surface` — ensure data, build live props, render the
 /// ported fixture component through the panel's MountCx.
-fn machines_surface(
-    ui: &mut Ui<'_>,
-    panel: &mut PanelState,
-    bridge: &BridgeHost,
-    machine: &str,
-) {
+fn machines_surface(ui: &mut Ui<'_>, panel: &mut PanelState, bridge: &BridgeHost, machine: &str) {
     let now = panel.now_ms();
     panel.data.ensure_machines(bridge, machine, now);
     let props = panel.data.machines_props(machine);
-    crate::components::machines_surface::render_fixture(
-        ui,
-        &props,
-        &[],
-        &mut panel.cx,
-    );
+    crate::components::machines_surface::render_fixture(ui, &props, &[], &mut panel.cx);
 }
 
 /// `sessions.surface` — ensure data (the throttled visible-surface
@@ -1648,12 +1617,7 @@ fn sessions_surface(
     let now = panel.now_ms();
     panel.data.ensure_sessions(bridge, machine, now);
     let props = panel.data.sessions_props(bridge, machine, scope);
-    crate::components::sessions_surface::render_fixture(
-        ui,
-        &props,
-        &[],
-        &mut panel.cx,
-    );
+    crate::components::sessions_surface::render_fixture(ui, &props, &[], &mut panel.cx);
 }
 
 #[cfg(test)]

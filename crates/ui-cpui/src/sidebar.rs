@@ -21,9 +21,8 @@ use serde_json::{json, Map, Value};
 use state_projections::{
     agent_aux_state_labels, agent_display_name, agent_shelf_default_expanded,
     agent_shelf_entry_key, agent_shelf_initial_limit, agent_shelf_page, agent_shelf_uncapped,
-    agent_work_target, collect_agent_entries, machine_stale,
-    partition_agents, shelf_rows, short_pane_id, workspace_title, AgentListEntry, AgentSection,
-    AgentSections, AGENT_SECTIONS,
+    agent_work_target, collect_agent_entries, machine_stale, partition_agents, shelf_rows,
+    short_pane_id, workspace_title, AgentListEntry, AgentSection, AgentSections, AGENT_SECTIONS,
 };
 
 use crate::bridge_host::BridgeHost;
@@ -54,7 +53,11 @@ const SHELF_KEY_PREFIX: &str = "herdr-t3:sidebar:agents:";
 /// for the floating trigger; CPUI WindowChrome host geometry is not yet
 /// wired into the shell — recorded approximation.
 fn titlebar_content_left() -> f32 {
-    let controls_left = if cfg!(target_os = "macos") { 90.0 } else { 12.0 };
+    let controls_left = if cfg!(target_os = "macos") {
+        90.0
+    } else {
+        12.0
+    };
     controls_left + TITLEBAR_CONTROL_SIZE + TITLEBAR_CONTROL_GAP
 }
 
@@ -201,16 +204,12 @@ impl SidebarView {
     ) {
         self.ensure_cx(ui.theme().is_dark());
         let bg = self.cx.tokens.sidebar;
-        ui.column()
-            .w_fill()
-            .h_fill()
-            .bg(bg)
-            .children(|ui| {
-                chrome_header(ui, self, bridge, router, active);
-                search_block(ui, self, bridge);
-                body(ui, self, bridge, router, machine, active, worktrees);
-                footer(ui, self, bridge, router);
-            });
+        ui.column().w_fill().h_fill().bg(bg).children(|ui| {
+            chrome_header(ui, self, bridge, router, active);
+            search_block(ui, self, bridge);
+            body(ui, self, bridge, router, machine, active, worktrees);
+            footer(ui, self, bridge, router);
+        });
     }
 
     /// Drain pending `herdr-t3:sidebar:agents:{section}` writes —
@@ -331,7 +330,11 @@ fn history_button(ui: &mut Ui<'_>, router: &mut Router, back: bool) {
         .children_with_response(|ui| {
             icon(
                 ui,
-                if back { IconName::ArrowLeft } else { IconName::ArrowRight },
+                if back {
+                    IconName::ArrowLeft
+                } else {
+                    IconName::ArrowRight
+                },
                 14.0,
                 color,
             );
@@ -461,9 +464,9 @@ fn body(
     let total_workspaces: usize = workspaces_by_machine.values().map(Vec::len).sum();
     // `awaitingFirstSnapshots` — any live machine without its first
     // snapshot suppresses the empty state.
-    let snapshots_pending = machines.iter().any(|m| {
-        !machine_stale(m.status.as_deref()) && !bridge.snapshots.contains_key(mid(m))
-    });
+    let snapshots_pending = machines
+        .iter()
+        .any(|m| !machine_stale(m.status.as_deref()) && !bridge.snapshots.contains_key(mid(m)));
 
     let model = agent_model(&machines, bridge, worktrees, active);
     let tokens = view.cx.tokens;
@@ -482,41 +485,49 @@ fn body(
                 if !searching && total_workspaces == 0 && !snapshots_pending {
                     empty_state(ui, bridge, &machines, tokens);
                 }
-                ui.column().w_fill().px(CONTENT_INSET).gap(1.0).children(|ui| {
-                    if grouped {
-                        for m in &machines {
-                            let id = mid(m).to_string();
-                            let wss = workspaces_by_machine.get(&id).cloned().unwrap_or_default();
-                            let collapsed = view.collapsed.get(&id).copied().unwrap_or(false);
-                            folder_header(ui, view, bridge, m, wss.len(), collapsed);
-                            if !collapsed {
-                                for ws in wss {
-                                    let branch = worktrees.branch(
-                                        mid(m),
-                                        ws.workspace_id.as_deref().unwrap_or(""),
-                                    );
-                                    let is_active = active
-                                        == Some((mid(m), ws.workspace_id.as_deref().unwrap_or("")));
-                                    workspace_row(
-                                        ui, view, bridge, router, machine, m, ws, branch,
-                                        true, is_active,
-                                    );
+                ui.column()
+                    .w_fill()
+                    .px(CONTENT_INSET)
+                    .gap(1.0)
+                    .children(|ui| {
+                        if grouped {
+                            for m in &machines {
+                                let id = mid(m).to_string();
+                                let wss =
+                                    workspaces_by_machine.get(&id).cloned().unwrap_or_default();
+                                let collapsed = view.collapsed.get(&id).copied().unwrap_or(false);
+                                folder_header(ui, view, bridge, m, wss.len(), collapsed);
+                                if !collapsed {
+                                    for ws in wss {
+                                        let branch = worktrees.branch(
+                                            mid(m),
+                                            ws.workspace_id.as_deref().unwrap_or(""),
+                                        );
+                                        let is_active = active
+                                            == Some((
+                                                mid(m),
+                                                ws.workspace_id.as_deref().unwrap_or(""),
+                                            ));
+                                        workspace_row(
+                                            ui, view, bridge, router, machine, m, ws, branch, true,
+                                            is_active,
+                                        );
+                                    }
                                 }
                             }
+                        } else {
+                            for (m, ws) in &filtered {
+                                let branch = worktrees
+                                    .branch(mid(m), ws.workspace_id.as_deref().unwrap_or(""));
+                                let is_active = active
+                                    == Some((mid(m), ws.workspace_id.as_deref().unwrap_or("")));
+                                workspace_row(
+                                    ui, view, bridge, router, machine, m, ws, branch, false,
+                                    is_active,
+                                );
+                            }
                         }
-                    } else {
-                        for (m, ws) in &filtered {
-                            let branch =
-                                worktrees.branch(mid(m), ws.workspace_id.as_deref().unwrap_or(""));
-                            let is_active = active
-                                == Some((mid(m), ws.workspace_id.as_deref().unwrap_or("")));
-                            workspace_row(
-                                ui, view, bridge, router, machine, m, ws, branch, false,
-                                is_active,
-                            );
-                        }
-                    }
-                });
+                    });
             });
         });
         agents_dock(ui, view, bridge, router, machine, &model, dock_h);
@@ -524,11 +535,16 @@ fn body(
 }
 
 fn center_note(ui: &mut Ui<'_>, s: &str, t: crate::tokens::Tokens) {
-    ui.row().w_fill().px(8.0).py(24.0).justify_center().children(|ui| {
-        ui.text(s.to_string())
-            .text_size(12.0)
-            .text_color(t.muted_foreground.alpha(0.7));
-    });
+    ui.row()
+        .w_fill()
+        .px(8.0)
+        .py(24.0)
+        .justify_center()
+        .children(|ui| {
+            ui.text(s.to_string())
+                .text_size(12.0)
+                .text_color(t.muted_foreground.alpha(0.7));
+        });
 }
 
 /// `No workspaces yet` + bordered "New workspace" CTA.
@@ -539,36 +555,41 @@ fn empty_state(
     t: crate::tokens::Tokens,
 ) {
     let target = machines.first().map(|m| mid(m).to_string());
-    ui.row().w_fill().px(8.0).py(24.0).justify_center().children(|ui| {
-        ui.column().items_center().gap(8.0).children(|ui| {
-            ui.text("No workspaces yet")
-                .text_size(12.0)
-                .text_color(t.muted_foreground.alpha(0.7));
-            let (_, btn) = ui
-                .row()
-                .h(24.0)
-                .px(10.0)
-                .items_center()
-                .gap(6.0)
-                .rounded(6.0)
-                .border(1.0, t.border)
-                .hover(|s| s.bg(t.sidebar_row_hover))
-                .children_with_response(|ui| {
-                    icon(ui, IconName::Plus, 12.0, t.sidebar_muted_foreground);
-                    ui.text("New workspace")
-                        .text_size(12.0)
-                        .text_color(t.sidebar_muted_foreground);
-                });
-            if btn.hovered() {
-                ui.set_cursor(CursorIcon::Pointer);
-            }
-            if btn.clicked() {
-                if let Some(m) = target {
-                    let _ = bridge.rpc(&m, "workspace.create", json!({ "focus": true }));
+    ui.row()
+        .w_fill()
+        .px(8.0)
+        .py(24.0)
+        .justify_center()
+        .children(|ui| {
+            ui.column().items_center().gap(8.0).children(|ui| {
+                ui.text("No workspaces yet")
+                    .text_size(12.0)
+                    .text_color(t.muted_foreground.alpha(0.7));
+                let (_, btn) = ui
+                    .row()
+                    .h(24.0)
+                    .px(10.0)
+                    .items_center()
+                    .gap(6.0)
+                    .rounded(6.0)
+                    .border(1.0, t.border)
+                    .hover(|s| s.bg(t.sidebar_row_hover))
+                    .children_with_response(|ui| {
+                        icon(ui, IconName::Plus, 12.0, t.sidebar_muted_foreground);
+                        ui.text("New workspace")
+                            .text_size(12.0)
+                            .text_color(t.sidebar_muted_foreground);
+                    });
+                if btn.hovered() {
+                    ui.set_cursor(CursorIcon::Pointer);
                 }
-            }
+                if btn.clicked() {
+                    if let Some(m) = target {
+                        let _ = bridge.rpc(&m, "workspace.create", json!({ "focus": true }));
+                    }
+                }
+            });
         });
-    });
 }
 
 /* --------------------------- machine folder ---------------------------- */
@@ -585,7 +606,10 @@ fn folder_header(
 ) {
     let t = view.cx.tokens;
     let id = mid(machine).to_string();
-    let offline = !matches!(machine.status.as_deref(), Some("online") | Some("connecting"));
+    let offline = !matches!(
+        machine.status.as_deref(),
+        Some("online") | Some("connecting")
+    );
     let show_plus = view.hovered_folder.as_deref() == Some(id.as_str());
     let (_, response) = ui
         .row()
@@ -599,7 +623,11 @@ fn folder_header(
         .children_with_response(|ui| {
             icon(
                 ui,
-                if offline { IconName::WifiOff } else { IconName::Monitor },
+                if offline {
+                    IconName::WifiOff
+                } else {
+                    IconName::Monitor
+                },
                 16.0,
                 t.sidebar_muted_foreground,
             );
@@ -762,7 +790,11 @@ fn agent_model<'a>(
         .filter(|m| machine_stale(m.status.as_deref()) || !bridge.snapshots.contains_key(mid(m)))
         .map(|m| mid(m).to_string())
         .collect();
-    let unresolved_opt = if machines.is_empty() { None } else { Some(unresolved) };
+    let unresolved_opt = if machines.is_empty() {
+        None
+    } else {
+        Some(unresolved)
+    };
     let organize: Map<String, Value> = Map::new();
     let sections = partition_agents(entries, &organize, unresolved_opt.as_ref())
         .map(|p| p.sections)
@@ -771,7 +803,9 @@ fn agent_model<'a>(
     let mut counts: HashMap<String, usize> = HashMap::new();
     for section in AGENT_SECTIONS {
         for e in section_list(&sections, section) {
-            *counts.entry(state_projections::agent_row_signature(e)).or_default() += 1;
+            *counts
+                .entry(state_projections::agent_row_signature(e))
+                .or_default() += 1;
         }
     }
     AgentModel {
@@ -806,11 +840,14 @@ fn agents_dock_height(model: &AgentModel<'_>, view: &SidebarView, body_h: f32) -
         } else {
             None
         };
-        let (visible, hidden) =
-            shelf_rows(list, expanded, limit, model.route_agent_key.as_deref());
+        let (visible, hidden) = shelf_rows(list, expanded, limit, model.route_agent_key.as_deref());
         natural += SHELF_HEADER_H
             + visible.len() as f32 * AGENT_ROW_H
-            + if expanded && hidden > 0 { SHOW_MORE_H } else { 0.0 };
+            + if expanded && hidden > 0 {
+                SHOW_MORE_H
+            } else {
+                0.0
+            };
     }
     natural.min(body_h * DOCK_MAX_FRAC)
 }
@@ -841,23 +878,20 @@ fn agents_dock(
     let header_total = n * SHELF_HEADER_H;
     let shelf_h = ((dock_h - header_total) / n).max(0.0);
 
-    ui.column()
-        .w_fill()
-        .h(dock_h)
-        .children(|ui| {
-            ui.column().w_fill().h(1.0).bg(t.sidebar_border.alpha(0.6));
-            ui.column()
-                .w_fill()
-                .h(dock_h - 1.0)
-                .px(CONTENT_INSET)
-                .pt(4.0)
-                .pb(CONTENT_INSET)
-                .children(|ui| {
-                    for section in &present {
-                        shelf(ui, view, bridge, router, machine, model, *section, shelf_h);
-                    }
-                });
-        });
+    ui.column().w_fill().h(dock_h).children(|ui| {
+        ui.column().w_fill().h(1.0).bg(t.sidebar_border.alpha(0.6));
+        ui.column()
+            .w_fill()
+            .h(dock_h - 1.0)
+            .px(CONTENT_INSET)
+            .pt(4.0)
+            .pb(CONTENT_INSET)
+            .children(|ui| {
+                for section in &present {
+                    shelf(ui, view, bridge, router, machine, model, *section, shelf_h);
+                }
+            });
+    });
 }
 
 /// One shelf: disclosure header + (expanded) scrollable row list.
@@ -1011,7 +1045,11 @@ fn agent_row(
     let context = [
         entry.workspace_title.clone().unwrap_or_default(),
         entry.tab_label.map(str::to_string).unwrap_or_default(),
-        if multi { mlab(entry.machine) } else { String::new() },
+        if multi {
+            mlab(entry.machine)
+        } else {
+            String::new()
+        },
     ]
     .into_iter()
     .filter(|s| !s.is_empty())
@@ -1088,7 +1126,10 @@ fn footer(ui: &mut Ui<'_>, view: &SidebarView, bridge: &BridgeHost, router: &mut
         if let Some(snap) = bridge.snapshots.get(mid(&m)) {
             for ws in snap.workspaces.as_deref().unwrap_or(&[]) {
                 if ws.agent_status.as_deref() == Some("blocked") {
-                    blocked.push((mid(&m).to_string(), ws.workspace_id.clone().unwrap_or_default()));
+                    blocked.push((
+                        mid(&m).to_string(),
+                        ws.workspace_id.clone().unwrap_or_default(),
+                    ));
                 }
             }
         }
