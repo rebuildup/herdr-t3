@@ -511,11 +511,22 @@ fn body(
                     empty_state(ui, bridge, &machines, tokens);
                 }
                 // Connection note — canonical `WorkspaceSidebar` status
-                // line while the bridge hasn't delivered `ready` (#1015).
-                // Disconnect-after-ready retry surfacing is a recorded
-                // gap (needs hub connection-state, not just ready_marked).
+                // line (`px-2 py-2 text-center text-2xs
+                // text-sidebar-muted-foreground`) while the bridge
+                // hasn't delivered `ready` (#1015). Disconnect-after-
+                // ready retry surfacing is a recorded gap (needs hub
+                // connection-state, not just ready_marked).
                 if !bridge.bridge_ready() {
-                    center_note(ui, "Connecting to herdr…", tokens);
+                    ui.row()
+                        .w_fill()
+                        .px(8.0)
+                        .py(8.0)
+                        .justify_center()
+                        .children(|ui| {
+                            ui.text("Connecting to herdr…".to_string())
+                                .text_size(11.0)
+                                .text_color(tokens.sidebar_muted_foreground);
+                        });
                 }
                 ui.column()
                     .w_fill()
@@ -566,6 +577,8 @@ fn body(
     });
 }
 
+/// Canonical empty-search note: `px-2 py-6 text-center text-xs
+/// text-sidebar-muted-foreground`.
 fn center_note(ui: &mut Ui<'_>, s: &str, t: crate::tokens::Tokens) {
     ui.row()
         .w_fill()
@@ -575,7 +588,7 @@ fn center_note(ui: &mut Ui<'_>, s: &str, t: crate::tokens::Tokens) {
         .children(|ui| {
             ui.text(s.to_string())
                 .text_size(12.0)
-                .text_color(t.muted_foreground.alpha(0.7));
+                .text_color(t.sidebar_muted_foreground);
         });
 }
 
