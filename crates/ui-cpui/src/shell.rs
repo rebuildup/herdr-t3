@@ -95,6 +95,10 @@ pub struct ShellView {
     /// Live canonical `WorkspaceSidebar` (issue #1015 re-acceptance) —
     /// replaces the interim Machines/Workspaces placeholder.
     sidebar_view: crate::sidebar::SidebarView,
+    /// `contextCardStore.ts` port (issue #390) — per-scope open flags
+    /// for the workspace `ContextCardTrigger`/card, persisted under
+    /// `herdr-t3:context-card:v1`.
+    context_cards: crate::context_card::ContextCardStore,
 }
 
 /// Right-panel composition state — the Electron `RightPanel` docked
@@ -460,6 +464,9 @@ impl ShellView {
             toasts: ToastState::new(),
             worktrees: WorktreeIndex::new(),
             sidebar_view,
+            context_cards: crate::context_card::ContextCardStore::load(
+                crate::local_storage::LocalStorage::load(),
+            ),
         }
     }
 
@@ -647,6 +654,7 @@ impl ShellView {
             sidebar_open,
             sidebar_width,
             panel,
+            context_cards,
             ..
         } = self;
         // Route-selected `(machine, workspace)` for sidebar row/shelf
@@ -687,6 +695,7 @@ impl ShellView {
                             frame_area_h,
                             router,
                             &self.worktrees,
+                            context_cards,
                         );
                     });
             } else {
@@ -706,6 +715,7 @@ impl ShellView {
                     frame_area_h,
                     router,
                     &self.worktrees,
+                    context_cards,
                 );
             }
         });
@@ -1092,6 +1102,7 @@ fn content_region(
     frame_area_h: f32,
     router: &mut Router,
     worktrees: &WorktreeIndex,
+    context_cards: &mut crate::context_card::ContextCardStore,
 ) {
     ui.row().w_fill().h_fill().children(|ui| {
         ui.column().w_fill().h_fill().children(|ui| {
@@ -1103,6 +1114,7 @@ fn content_region(
                     snapshot,
                     workspace_id,
                     worktrees,
+                    context_cards,
                     &mut panel.cx,
                 );
                 let divider = ui.theme().border;
@@ -1176,7 +1188,9 @@ fn settings_panel(ui: &mut Ui<'_>) {
 /// Recorded gaps (interaction layer): tab drag-reorder/inline
 /// rename/context menu, tab-close hover reveal on inactive tabs,
 /// overflow-edge fade/chevrons, `⋯` DropdownMenu contents,
-/// `ContextCardTrigger`, `PaneStatusDetail` tooltip.
+/// `PaneStatusDetail` tooltip. `ContextCardTrigger` renders and
+/// toggles the persisted open flag; the card body itself
+/// (`WorkspaceContextCard`/`PaneContextCard`) is a recorded gap.
 #[allow(clippy::too_many_arguments)]
 fn workspace_header(
     ui: &mut Ui<'_>,
@@ -1185,6 +1199,7 @@ fn workspace_header(
     snapshot: Option<&SessionSnapshot>,
     workspace_id: Option<&str>,
     worktrees: &WorktreeIndex,
+    context_cards: &mut crate::context_card::ContextCardStore,
     cx: &mut MountCx,
 ) {
     let theme = ui.theme();
@@ -1368,6 +1383,38 @@ fn workspace_header(
                                 );
                             }
                         });
+                    }
+                }
+
+                // `ContextCardTrigger` (issue #390) — canonical
+                // `Button size="icon-sm"` toggling the per-scope
+                // `contextCardStore` open flag; `variant` flips
+                // ghost → secondary while open, `disabled` without a
+                // focused pane. Always rendered (not `sm:`-gated).
+                // Tooltip ("Context") unported like the sibling
+                // `HeaderIconButton`s.
+                {
+                    let card_scope = format!("{machine}\n{ws_id}");
+                    let card_open = context_cards.snapshot(&card_scope).open;
+                    let card_enabled = view.focused_pane.is_some();
+                    let card_row = ui
+                        .row()
+                        .w(TITLEBAR_CONTROL_PX)
+                        .h(TITLEBAR_CONTROL_PX)
+                        .items_center()
+                        .justify_center()
+                        .rounded(6.0)
+                        .when(card_open, |r| r.bg(theme.secondary))
+                        .when(card_enabled, |r| r.hover(|s| s.bg(theme.muted)))
+                        .when(!card_enabled, |r| r.opacity(0.5));
+                    let (_, card_resp) = card_row.children_with_response(|ui| {
+                        icon(ui, IconName::Info, 16.0, theme.muted_foreground);
+                    });
+                    if card_enabled && card_resp.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    if card_enabled && card_resp.clicked() {
+                        context_cards.toggle(&card_scope);
                     }
                 }
 
@@ -2493,10 +2540,17 @@ fn tab_strip(
         .gap(4.0)
         .overflow_hidden()
         .children(|ui| {
-            ui.row()
+            // Canonical `overflow-x-auto` scroller (hidden scrollbar +
+            // right-edge fade): cpui 0.1.2 scroll areas scroll
+            // horizontally after `.flex_row()`; the "+" stays outside
+            // as a fixed sibling. Overflow chevrons/scrollIntoView
+            // remain unported (no public scroll-offset API).
+            ui.scroll()
+                .flex_row()
+                .w_fill()
+                .h(32.0)
                 .items_center()
                 .gap(4.0)
-                .overflow_hidden()
                 .children(|ui| {
                     for tab in tabs {
                         let tab_id = tab.tab_id.clone().unwrap_or_default();
@@ -3233,6 +3287,18 @@ fn right_panel(
                 .overflow_hidden()
                 .window_drag()
                 .children(|ui| {
+                    // Canonical `ScrollArea` — the chip strip scrolls
+                    // horizontally (cpui scroll areas go horizontal
+                    // after `.flex_row()`); chevron buttons,
+                    // scrollIntoView and drag-reorder stay unported
+                    // (no public scroll-offset API).
+                    ui.scroll()
+                        .flex_row()
+                        .w_fill()
+                        .h(28.0)
+                        .items_center()
+                        .gap(4.0)
+                        .children(|ui| {
                     for surface in &state.surfaces {
                         let sid = surface.id().to_string();
                         let is_active = active_id.as_deref() == Some(sid.as_str());
@@ -3336,7 +3402,7 @@ fn right_panel(
                             panel.store.activate_surface(scope, &sid);
                         }
                     }
-                    ui.spacer();
+                        });
                     // "+" add-surface — canonical `Menu`/`MenuPopup
                     // align="start"` listing every `AddAction`; the
                     // popup renders as an overlay anchored to this
