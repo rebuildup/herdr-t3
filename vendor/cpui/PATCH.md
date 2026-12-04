@@ -328,3 +328,18 @@ opt-in flag clears the value, resets the caret, relayouts, reports
 `onSearchKeyDown` (`Escape → setQuery("")`, input stays focused).
 Default (`false`) preserves the stock blur-on-Escape for every other
 input.
+
+Twenty-second addition — tracked scroll areas (hoxay #1015 L1b
+overflow-chevron / scroll-into-view unblock): `Ui::scroll` allocates
+its `Kind::Scroll` id internally, so app code could never observe a
+scroll area's offset, viewport or content extent — the canonical tab
+strips' overflow chevrons and active-tab scrollIntoView had no data
+source. `Ui::scroll_handle()` pre-allocates the area's id slot;
+`Ui::scroll_tracked(handle)` binds the area to it (`Mode::ScrollId` →
+`scroll_area_as` skips its own `next_id`, keeping the positional id
+sequence consistent); `Ui::scroll_metrics(handle)` reads last frame's
+`ScrollState` as `ScrollMetrics { offset, viewport, extent, overflow,
+horizontal }`; `Ui::set_scroll_offset(handle, px)` queues a request in
+`Context::scroll_pending`, consumed by `scroll_state` as the area next
+opens so it lands on the following build pass. Pending entries are
+dropped with their scroll state in the per-frame retain sweep.
