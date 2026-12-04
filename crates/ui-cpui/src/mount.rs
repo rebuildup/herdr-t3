@@ -136,6 +136,10 @@ pub struct MountCx {
     /// trigger's click to its bounds; cleared on item activation or an
     /// outside press. Transient render state, not persisted.
     pub pane_menu: Option<cpui::Rect>,
+    /// Tab context-menu anchor + `tab_id` while open — the `TabStrip`
+    /// `ContextMenu` port (issue #152 parity, #1015). Set by a pill's
+    /// secondary click; cleared on item activation or outside press.
+    pub tab_menu: Option<(cpui::Rect, String)>,
 }
 
 impl MountCx {
@@ -176,6 +180,7 @@ impl MountCx {
             git: HashMap::new(),
             checkpoints: HashMap::new(),
             pane_menu: None,
+            tab_menu: None,
         }
     }
 }

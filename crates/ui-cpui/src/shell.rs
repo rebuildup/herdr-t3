@@ -658,6 +658,11 @@ impl ShellView {
         if let Some(anchor) = panel.cx.pane_menu {
             pane_actions_menu(ui, bridge, &machine, snapshot, route_workspace.as_deref(), anchor, &mut panel.cx);
         }
+        // Tab context menu — same transient-state channel, anchored at
+        // the right-clicked pill.
+        if let Some((anchor, tab_id)) = panel.cx.tab_menu.clone() {
+            tab_context_menu(ui, bridge, &machine, snapshot, route_workspace.as_deref(), anchor, &tab_id, &mut panel.cx);
+        }
         // Sidebar shelf-expansion writes persist through the single
         // storage owner (`LocalStorage` rewrites the whole document).
         for (key, expanded) in self.sidebar_view.take_shelf_writes() {
@@ -1136,6 +1141,119 @@ fn pane_actions_menu(
     });
 }
 
+/// Tab `ContextMenu` — right-click on a `TabStrip` pill (issue #152
+/// parity). Items: Focus tab, Move left/right, Close tab (destructive).
+/// Rename… depends on the unported inline-rename feature — recorded
+/// gap. Anchored below the pill, `align=Start` like a context menu.
+fn tab_context_menu(
+    ui: &mut Ui<'_>,
+    bridge: &BridgeHost,
+    machine: &str,
+    snapshot: Option<&SessionSnapshot>,
+    workspace_id: Option<&str>,
+    anchor: cpui::Rect,
+    tab_id: &str,
+    cx: &mut MountCx,
+) {
+    let view = derive_workspace(snapshot, workspace_id);
+    let active_tab_id = view
+        .active_tab
+        .and_then(|t| t.tab_id.as_deref())
+        .unwrap_or("");
+    let index = view
+        .tabs
+        .iter()
+        .position(|t| t.tab_id.as_deref() == Some(tab_id));
+    let last = index.map(|i| i + 1 >= view.tabs.len()).unwrap_or(false);
+    let selected = tab_id == active_tab_id;
+    let m = machine.to_string();
+    let tid = tab_id.to_string();
+    let t = cx.tokens;
+
+    // Light-dismiss layer under the menu (same as pane_actions_menu).
+    ui.overlay(cpui::Place::Fill).children(|ui| {
+        let (_, r) = ui.column().w_fill().h_fill().children_with_response(|_| {});
+        if r.clicked() {
+            cx.tab_menu = None;
+        }
+    });
+    ui.overlay(cpui::Place::Anchored {
+        anchor,
+        side: cpui::Side::Bottom,
+        align: cpui::Align::Start,
+    })
+    .children(|ui| {
+        ui.column()
+            .w(200.0)
+            .rounded(8.0)
+            .border(1.0, t.border)
+            .bg(t.popover)
+            .p(4.0)
+            .children(|ui| {
+                let mut item = |ui: &mut Ui<'_>,
+                                label: &str,
+                                enabled: bool,
+                                destructive: bool,
+                                on_click: Option<Box<dyn FnOnce()>>| {
+                    let (_, r) = ui
+                        .row()
+                        .min_h(28.0)
+                        .w_fill()
+                        .px(8.0)
+                        .items_center()
+                        .rounded(4.0)
+                        .when(enabled, |x| x.hover(|s| s.bg(t.muted)))
+                        .when(!enabled, |x| x.opacity(0.5))
+                        .children_with_response(|ui| {
+                            ui.text(label.to_string())
+                                .text_size(13.0)
+                                .text_color(if destructive { t.destructive } else { t.foreground });
+                        });
+                    if enabled && r.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    if enabled && r.clicked() {
+                        if let Some(f) = on_click {
+                            f();
+                        }
+                        cx.tab_menu = None;
+                    }
+                };
+                let rpc = |method: &str, params: serde_json::Value| {
+                    let (m, method, params) = (m.clone(), method.to_string(), params);
+                    Box::new(move || {
+                        let _ = bridge.rpc(&m, &method, params);
+                    }) as Box<dyn FnOnce()>
+                };
+
+                // Focus tab — disabled on the already-selected tab.
+                item(ui, "Focus tab", !selected, false, {
+                    let (m2, tid2) = (m.clone(), tid.clone());
+                    Some(Box::new(move || {
+                        bridge.focus_tab(&m2, &tid2);
+                    }))
+                });
+                // Move left/right — `tab.move` pre-removal insert_index.
+                let idx = index.unwrap_or(0);
+                item(ui, "Move left", idx > 0, false, {
+                    let p = serde_json::json!({"tab_id":tid,"insert_index":idx.saturating_sub(1)});
+                    Some(rpc("tab.move", p))
+                });
+                item(ui, "Move right", index.is_some() && !last, false, {
+                    let p = serde_json::json!({"tab_id":tid,"insert_index":idx + 2});
+                    Some(rpc("tab.move", p))
+                });
+                ui.column().h(9.0).w_fill().justify_center().children(|ui| {
+                    ui.column().h(1.0).w_fill().bg(t.border);
+                });
+                item(ui, "Close tab", true, true, {
+                    let p = serde_json::json!({"tab_id":tid});
+                    Some(rpc("tab.close", p))
+                });
+            });
+    });
+}
+
 /// `isKnownAgentStatus` — the badge renders only for statuses in the
 /// canonical LABELS table (`AgentStatusBadge.tsx`).
 fn known_agent_status(status: &str) -> bool {
@@ -1309,6 +1427,13 @@ fn tab_strip(
                         }
                         if pill_response.clicked() {
                             bridge.focus_tab(machine, &tab_id);
+                        }
+                        // `ContextMenuTrigger` — right-click opens the
+                        // tab context menu anchored at the pill (issue
+                        // #152 parity). `tab_id` rides along for the
+                        // items' RPC dispatch.
+                        if pill_response.secondary_clicked() {
+                            cx.tab_menu = Some((pill_response.rect(), tab_id.clone()));
                         }
                     }
                 });
