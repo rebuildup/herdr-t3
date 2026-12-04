@@ -435,7 +435,7 @@ surface contents, detail polish.
 
 | Canonical | CPUI today | Verdict |
 | --- | --- | --- |
-| `SidebarProvider` + resizable offcanvas `Sidebar` (min 208, max `window-640`, default 256, persisted `herdr-t3:sidebar-width`, open flag `herdr-t3:sidebar-open`) | `ui.resizable` split, same metrics/persistence (`shell.rs`) | keep — verify brand-width min approximation is recorded |
+| `SidebarProvider` + resizable offcanvas `Sidebar` (min 208, max `window-640`, default 256, persisted `herdr-t3:sidebar-width`, open flag `herdr-t3:sidebar-open`) | `ui.resizable` split, same metrics/persistence (`shell.rs`) | verified — canonical `sidebarMinimumWidth = max(208, brandWidth)` where `brandWidth` is the wordmark+insets probe; that content stays well under 208px, so the fixed `SIDEBAR_MIN_WIDTH` floor is equivalent; `max = window−640` and `shouldAcceptWidth` growth gate match `max_w`/`MAIN_CONTENT_MIN_WIDTH` |
 | `SidebarRail` (5px hit, 1px line, dbl-click reset) | engine `resizable` splitter | keep; dbl-click reset is a recorded gap (no engine hook) |
 | Floating `SidebarControl` trigger (fixed, ⌘B, ghost `PanelLeft`/`PanelLeftClose` by `isOpen`, tooltip "Toggle main sidebar (⌘B)") | overlay trigger at controls-left/topbar-center, state-swapped `IconName::Sidebar`/`SidebarCollapsed`, ⌘B chord | implemented — tooltip + `aria-pressed` unported (no row-level a11y/hover-tooltip API); chrome geometry stays the macOS approximation until WindowChrome wiring |
 | macOS traffic-light inset (`--workspace-controls-left`) / Windows WCO | L1a vendored titlebar; header drag regions | partial — verify inset parity in proof |
