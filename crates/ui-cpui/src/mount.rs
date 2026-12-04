@@ -163,6 +163,13 @@ pub struct MountCx {
     /// state would leak and never persist.
     pub worktrees:
         HashMap<String, Rc<RefCell<crate::components::worktrees_surface::WorktreesFields>>>,
+    /// Named editing-state slots for text widgets that carry a
+    /// `stateKey` prop (issue #1015) — the product-path stand-in for
+    /// component `useState` on surfaces whose inputs render through
+    /// the manifest `Input` component (whose `(component_index,
+    /// ordinal)` keys are unstable across frames). Keyed by the
+    /// caller-chosen `stateKey` string; seeded once from `value`.
+    pub named_inputs: HashMap<String, Rc<RefCell<String>>>,
 }
 
 impl MountCx {
@@ -208,6 +215,7 @@ impl MountCx {
             panel_add_menu: Rc::new(RefCell::new(None)),
             capture_action: Rc::new(RefCell::new(None)),
             worktrees: HashMap::new(),
+            named_inputs: HashMap::new(),
         }
     }
 }

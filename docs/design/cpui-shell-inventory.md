@@ -358,11 +358,55 @@ simplified renderings are not a reference.
     under load (load avg ~10–15, concurrent capture session); the
     4s default + 5×1s retry budget can be too tight on a busy host.
 
+- 2026-12-05 (later) — `usage` surface wired end-to-end (#417):
+  - `SurfaceDataHost` usage leg ports `UsageSurface`'s container
+    chain: `usage: UsageStore` (the existing `usage.rs` port —
+    plugin_list → skew → capability → `quota`, quota failure keeps
+    `ready` + `quotaError`), `usage_dialogs: HashMap<String,
+    UsageDialog>` per machine (filter text, dimension, capability
+    probe, three lazy `UsageSection` slots), `usage_refreshing`
+    (canonical local `useState`), `usage_status` lifecycle map.
+  - `ensure_usage` per frame: `stateKey`-named filter-input readback
+    (`MountCx.named_inputs` — new plumbing: `next_input_state` honors
+    a `stateKey` prop so editing state survives `node_counter`
+    non-reset on the product path) → `note_filters_changed` debounce;
+    `usageCapability` probe through the store's 30 s/10 s TTL cache;
+    store refresh on `loading` + mounted `refresh_due` heartbeat;
+    `sections_due` → three `plugin_call`s (`usage`/`cost`/
+    `divergence`, `USAGE_AGGREGATION_TIMEOUT_MS` = 60 s) under the
+    issued options signature.
+  - `usage_sync_machines` = `initUsage` (online → refresh,
+    offline|disabled → drop, first-sight/prune); `usage_action`
+    routes `click:Refresh usage`; result handlers mirror the TS
+    gate chain incl. `plugin_herdr_skew`, `capabilityOk`,
+    `describeUsageError` with `error.fields` hints, `plugin_bad_output`
+    on unparseable docs, and the issued-key stale drop (TS
+    `cancelled` cleanup). Section errors keep the prior report
+    (canonical `.catch` sets error only).
+  - `usage_props` serializes the full `FixtureProps` shape (~400
+    lines of snake_case JSON; `quotaError` camelCase per
+    `StateProps`) — quota providers/hubs/windows, usage
+    totals/breakdowns/coverage/cache-tokens, cost block + pricing,
+    divergence comparisons.
+  - Shell wiring: keep-mounted pump arm, `usage_sync_machines`
+    beside `mcp_sync_machines`, active render arm →
+    `usage_surface()` → `usage_surface::render_fixture`, `click:*`
+    routing for `active_kind == "usage"`.
+  - Recorded diffs: breakdown-dimension `Select` is closed-trigger
+    only (canonical `SelectContent` unmounted on both legs — the
+    dimension prop is prop-driven, changes unwired); filter edits
+    that resolve to identical aggregation args do not refetch
+    (canonical refetches on object identity — strictly fewer RPCs,
+    same rendered args); `UsageSurfaceFixture`'s `machine` prop is
+    product-injected for `stateKey` scoping.
+  - Verified: `cargo check`/`cargo test -p ui-cpui` green (276 tests,
+    6 new usage gating/props/stale-key tests).
+
 Still open per §1: §1.3 workspace drag-reorder (connection
 note landed; `closed`→retrying leg recorded; all three sidebar context
 menus + the agent hover card + live organize map landed); §1.4
 rename/drag + ⋯ surface-row → surface-content
-wiring (machines/sessions/agent-details/worktrees/mcp wired; other
+wiring (machines/sessions/agent-details/worktrees/mcp/usage wired; other
 kinds still pending placeholders); §1.5 pane drag-swap +
 `WorkspaceContextCard`/`PaneContextCard` body;
 ⌘⌥Arrow chord verified (`pane_focus_chord` + all canonical guards). §1.6 store parity + resize-handle a11y verified + overflow
@@ -539,7 +583,7 @@ scroll-offset API), remaining surface contents, detail polish.
 | Panel renders when `isOpen` **even with zero surfaces** → `PanelEmptyState` "Open a surface" launcher | renders on `is_open` always; zero surfaces → `panel_empty_state` launcher rows (canonical 17-action order) | implemented |
 | Tab bar = 52px row: scrollable chip tabs (`h-6` chips, icon+`max-w-36 truncate` title, active accent+ring, × `icon-xs`), overflow chevrons, "+" add `Menu` (17 surfaces, git/agent-details pane-scoped + disabled), "Hide panel" `icon-xs` | 52px tab bar — canonical chip metrics (h-6, pl-1/pr-1.5, gap-0.5, inner px-1.5 py-0.5, icon 14, title 12px max-w-36 clip, × 24px/12px always painted per tab_strip convention), "+"/hide 24px `icon-xs` boxes, canonical paddings; "+" `panel_add_menu` (17-order, anchored, light-dismiss) + "Hide panel" `SidebarCollapsed` glyph | implemented — chip strip is `ui.scroll().flex_row()` (horizontal scroll landed); overflow chevrons + active-tab scrollIntoView + tab drag-reorder + × hover-reveal gating remain (no public scroll-offset API; recorded diffs) |
 | All surfaces stay mounted (hidden inactive) — scroll/selection survives | data pumps stay live for every open surface; only the active surface paints | implemented |
-| Surface contents — 17 kinds; canonical `WorktreesSurface` (#114/#333): `worktree.list` keyed by `{workspace_id}`/`{cwd}` request key, entry rows (Open/Focus/Remove, `eventId`=path), remove-confirm dialog + force `Switch`, create form (branch/base/label → `worktree.create`), keyed `confirmRemove`/`busy`/`createDisabled` parity | `worktrees` + `mcp` wired end-to-end — worktrees: `SurfaceDataHost::ensure_worktrees`/`worktrees_action`/`worktrees_props` + `components/worktrees_surface.rs` port (real `ui.text_input` create fields in `MountCx.worktrees`, scope-keyed; `worktrees_retain_scope` per frame = unmount parity); mcp: `ensure_mcp`/`mcp_action`/`mcp_props` + `mcp_sync_machines` (`initMcp` lifecycle) over the existing `mcp.rs` `McpStore` port, `McpSurfaceFixture` render; machines/sessions/agent-details already wired; remaining 12 kinds still placeholders | implemented for worktrees+mcp — remaining kinds pending |
+| Surface contents — 17 kinds; canonical `WorktreesSurface` (#114/#333): `worktree.list` keyed by `{workspace_id}`/`{cwd}` request key, entry rows (Open/Focus/Remove, `eventId`=path), remove-confirm dialog + force `Switch`, create form (branch/base/label → `worktree.create`), keyed `confirmRemove`/`busy`/`createDisabled` parity | `worktrees` + `mcp` + `usage` wired end-to-end — worktrees: `SurfaceDataHost::ensure_worktrees`/`worktrees_action`/`worktrees_props` + `components/worktrees_surface.rs` port (real `ui.text_input` create fields in `MountCx.worktrees`, scope-keyed; `worktrees_retain_scope` per frame = unmount parity); mcp: `ensure_mcp`/`mcp_action`/`mcp_props` + `mcp_sync_machines` (`initMcp` lifecycle) over the existing `mcp.rs` `McpStore` port, `McpSurfaceFixture` render; usage: `ensure_usage`/`usage_action`/`usage_props` + `usage_sync_machines` (`initUsage`) over the `usage.rs` `UsageStore`/`UsageDialog` port — `stateKey` named inputs for the three filter fields, `sections_due` debounce → `usage`/`cost`/`divergence` `plugin_call`s at 60 s, full `FixtureProps` serializer; machines/sessions/agent-details already wired; remaining 11 kinds still placeholders | implemented for worktrees+mcp+usage — remaining kinds pending |
 | `ownsDesktopTitleBar` on Electron wide → drag region + WCO inset + fixed controls strip | n/a decision needed for CPUI window chrome (L1a) | contract decision — record |
 | Narrow sheet mode (`max-width: 980px`) | deferred divergence already recorded | keep recorded |
 | Resize handle: absolute left-edge 4px strip, `role=separator`, drag + ArrowLeft/Right ±16 (Shift ±48), `aria-valuemin/max/now`, persist on release | custom `panel_resize_handle` — 5px grab strip + 1px line, `CursorIcon::ResizeHorizontal`, drag (panel on right → left-drag grows) + ArrowLeft/Right ±16 / Shift ±48 while focused, persist on release | implemented — `ui.resizable` was replaced by the custom handle so Shift ±48 landed; ARIA separator semantics unported (no row-level a11y API) |

@@ -18,7 +18,9 @@
 //! remaining surfaces follow (per-surface store + step enum + props
 //! builder).
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use herdr_bridge::plugins::{plugin_herdr_skew, PluginListEntry};
 use serde_json::{json, Map, Value};
@@ -41,6 +43,19 @@ use crate::sessions::{
     sessions_list_args, sessions_list_from_doc, sessions_supports_mutation, SessionDetail,
     SessionDetailState, SessionsDialog, SessionsMachineStatus, SessionsStore,
     SESSIONS_CONTRACT_PREFIX, SESSIONS_PLUGIN_ID,
+};
+use crate::usage::{
+    aggregation_args, capability_from_doc as usage_capability_from_doc,
+    capability_ok as usage_capability_ok, classify_usage_error, describe_usage_error,
+    divergence_from_doc, quota_args, quota_from_doc, usage_cost_from_doc, usage_report_from_doc,
+    QuotaArgs, UsageBreakdownEntry, UsageBreakdowns, UsageCacheInfo,
+    UsageCacheTokenProvider, UsageCapability, UsageCapabilityProbe, UsageCostBlock,
+    UsageCostModelRow, UsageCostReport, UsageCoverage, UsageDialog, UsageDivergenceComparison,
+    UsageDivergenceMeasured, UsageDivergenceQuota, UsageDivergenceReport, UsageErrorInfo,
+    UsageMachineStatus, UsagePricingInfo, UsageQuotaAccount, UsageQuotaHub, UsageQuotaProvider,
+    UsageQuotaReport, UsageQuotaWindow, UsageReport, UsageSource, UsageStore,
+    UsageTotals, UsageUnavailableReason, UsageUnpricedModel, USAGE_AGGREGATION_TIMEOUT_MS,
+    USAGE_PLUGIN_ID,
 };
 use protocol_codec::{SessionSnapshot, WorktreeListEntry, WorktreeListResult, WorkspaceInfo};
 
@@ -91,6 +106,29 @@ enum PendingCall {
     McpPluginList { machine: String },
     /// `capability` step — terminal read of the mcp refresh chain.
     McpCapability { machine: String },
+    /// `plugin_list` step of the usage refresh chain (#417).
+    UsagePluginList { machine: String },
+    /// `capability` step of the usage refresh chain — on pass the
+    /// `quota` read follows (stashed contract/version ride the frame).
+    UsageCapability { machine: String },
+    /// `quota` step — terminal read of the usage refresh chain.
+    UsageQuota {
+        machine: String,
+        contract: String,
+        version: String,
+    },
+    /// `capability` probe for the open surface's conversations-index
+    /// warning — the `usageCapability` 30s/10s TTL cache path,
+    /// distinct from the refresh chain's inline capability read.
+    UsageSurfaceCapability { machine: String },
+    /// One lazy section fetch (`usage`/`cost`/`divergence`) under the
+    /// issued options signature — stale keys drop like the TS
+    /// `cancelled` cleanup.
+    UsageSection {
+        machine: String,
+        section: &'static str,
+        key: String,
+    },
 }
 
 /// `usePaneDiagnostics` slot for one `agent-details:{pane}` surface
@@ -316,6 +354,19 @@ pub struct SurfaceDataHost {
     /// Last seen `MachineInfo.status` per machine for the mcp
     /// lifecycle wiring (`initMcp` online-transition arm).
     mcp_status: HashMap<String, String>,
+    /// Usage store (`usage.ts` port) — plugin discovery → capability →
+    /// `quota` per machine, 15s snapshot-refresh throttle (#422).
+    usage: UsageStore,
+    /// Open `UsageSurface` dialogs per machine — filter text,
+    /// dimension, capability probe and the three lazy section slots
+    /// (`UsageDialog` port).
+    usage_dialogs: HashMap<String, UsageDialog>,
+    /// Machines with a user-initiated usage refresh in flight — the
+    /// surface's `refreshing` prop.
+    usage_refreshing: HashSet<String>,
+    /// Last seen `MachineInfo.status` per machine for the usage
+    /// lifecycle wiring (`initUsage` online-transition arm).
+    usage_status: HashMap<String, String>,
 }
 
 impl SurfaceDataHost {
@@ -542,6 +593,29 @@ impl SurfaceDataHost {
             }
             PendingCall::McpCapability { machine } => {
                 self.mcp_capability_result(&machine, frame);
+            }
+            PendingCall::UsagePluginList { machine } => {
+                self.usage_plugin_list_result(&machine, frame, bridge);
+            }
+            PendingCall::UsageCapability { machine } => {
+                self.usage_capability_result(&machine, frame, bridge);
+            }
+            PendingCall::UsageQuota {
+                machine,
+                contract,
+                version,
+            } => {
+                self.usage_quota_result(&machine, &contract, &version, frame, self.frame_now_ms);
+            }
+            PendingCall::UsageSurfaceCapability { machine } => {
+                self.usage_surface_capability_result(&machine, frame, self.frame_now_ms);
+            }
+            PendingCall::UsageSection {
+                machine,
+                section,
+                key,
+            } => {
+                self.usage_section_result(&machine, section, &key, frame);
             }
         }
     }
@@ -2539,6 +2613,558 @@ impl SurfaceDataHost {
         })
     }
 
+    /* ------------------------------ usage (#417) ------------------------ */
+
+    /// `UsageSurface` mount path — the canonical container splits this
+    /// across `UsageSurface` (store refresh + capability probe) and
+    /// `UsageSurfaceWithSections` (debounced filter fetches); the port
+    /// co-locates them because both drive the same `UsageDialog` slot.
+    /// Per frame: filter-input readback → capability probe → store
+    /// refresh → lazy section issues.
+    pub fn ensure_usage(
+        &mut self,
+        bridge: &BridgeHost,
+        machine: &str,
+        now_ms: u64,
+        inputs: &HashMap<String, Rc<RefCell<String>>>,
+    ) {
+        // Filter readback — the `stateKey`-named inputs are the
+        // `filters` `useState`; edits arm the 400 ms debounce.
+        {
+            let dialog = self
+                .usage_dialogs
+                .entry(machine.to_string())
+                .or_insert_with(|| UsageDialog::new(machine));
+            let mut changed = false;
+            for (suffix, slot) in [
+                ("provider", &mut dialog.provider),
+                ("from", &mut dialog.from),
+                ("to", &mut dialog.to),
+            ] {
+                let key = format!("usage:{machine}:{suffix}");
+                if let Some(cell) = inputs.get(&key) {
+                    let value = cell.borrow().clone();
+                    if *slot != value {
+                        *slot = value;
+                        changed = true;
+                    }
+                }
+            }
+            if changed {
+                dialog.note_filters_changed(now_ms);
+            }
+        }
+        // Surface capability probe — `usageCapability(machine)` with
+        // the store's 30 s/10 s TTL cache (`cap ?? null` prop).
+        {
+            let dialog = self.usage_dialogs.get(machine);
+            if let Some(d) = dialog {
+                if matches!(d.capability, UsageCapabilityProbe::Probing) {
+                    match self.usage.cached_capability(machine, now_ms) {
+                        Some(Some(cap)) => {
+                            if let Some(d) = self.usage_dialogs.get_mut(machine) {
+                                d.capability = UsageCapabilityProbe::Ready(cap);
+                            }
+                        }
+                        Some(None) => {
+                            if let Some(d) = self.usage_dialogs.get_mut(machine) {
+                                d.capability = UsageCapabilityProbe::Failed;
+                            }
+                        }
+                        None => {
+                            if self.usage.begin_capability_probe(machine) {
+                                let id = self.call_id("usage-cap-probe");
+                                self.pending.insert(
+                                    id.clone(),
+                                    PendingCall::UsageSurfaceCapability {
+                                        machine: machine.to_string(),
+                                    },
+                                );
+                                let _ = bridge.plugin_call(
+                                    machine,
+                                    USAGE_PLUGIN_ID,
+                                    "capability",
+                                    Vec::new(),
+                                    None,
+                                    None,
+                                    &id,
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Store refresh — canonical `state.status.kind === "loading"`
+        // → `refreshUsage`, plus the mounted-surface heartbeat arm of
+        // `scheduleRefresh` (`refresh_due` throttle while open).
+        let loading = matches!(
+            self.usage.state(machine).and_then(|s| s.status.as_ref()),
+            None | Some(UsageMachineStatus::Loading)
+        );
+        if (loading || self.usage.refresh_due(machine, now_ms))
+            && !self.usage.is_refreshing(machine)
+        {
+            self.start_usage_refresh(bridge, machine, now_ms);
+        }
+        // Lazy sections — `sections_due` folds the mount-immediate
+        // first issue, the 400 ms debounce and the issued-key compare.
+        let due = self
+            .usage_dialogs
+            .get(machine)
+            .and_then(|d| d.sections_due(now_ms));
+        if let Some(key) = due {
+            let args = self
+                .usage_dialogs
+                .get(machine)
+                .map(|d| d.aggregation_args())
+                .unwrap_or_default();
+            let argv = aggregation_args(&args);
+            for section in ["usage", "cost", "divergence"] {
+                let id = self.call_id("usage-section");
+                self.pending.insert(
+                    id.clone(),
+                    PendingCall::UsageSection {
+                        machine: machine.to_string(),
+                        section,
+                        key: key.clone(),
+                    },
+                );
+                let _ = bridge.plugin_call(
+                    machine,
+                    USAGE_PLUGIN_ID,
+                    section,
+                    argv.clone(),
+                    None,
+                    Some(USAGE_AGGREGATION_TIMEOUT_MS),
+                    &id,
+                );
+            }
+            if let Some(d) = self.usage_dialogs.get_mut(machine) {
+                d.note_sections_issued(key);
+            }
+        }
+    }
+
+    /// `refreshUsage` step 0 — inflight dedup + the "reset to loading
+    /// unless already ready" transition (inside `begin_refresh`), then
+    /// `plugin_list`.
+    fn start_usage_refresh(&mut self, bridge: &BridgeHost, machine: &str, now_ms: u64) {
+        if !self.usage.begin_refresh(machine, now_ms) {
+            return;
+        }
+        let id = self.call_id("usage-list");
+        self.pending.insert(
+            id.clone(),
+            PendingCall::UsagePluginList {
+                machine: machine.to_string(),
+            },
+        );
+        let frame = json!({
+            "type": "plugin_list",
+            "id": id,
+            "machine": machine,
+        });
+        let _ = bridge.send_client_frame(frame);
+    }
+
+    /// `initUsage` lifecycle — beside `mcp_sync_machines`: online →
+    /// refresh, offline|disabled → drop state, first sight / prune via
+    /// `onMachines`. Dialog slots are component state and survive like
+    /// the canonical `useState` while the surface stays mounted; they
+    /// are dropped only when the machine itself vanishes.
+    pub fn usage_sync_machines(&mut self, bridge: &BridgeHost, now_ms: u64) {
+        let mut keep = HashSet::new();
+        let mut transitions = Vec::new();
+        for m in &bridge.machines {
+            let Some(id) = m.id.clone() else { continue };
+            let status = m.status.clone().unwrap_or_default();
+            if matches!(status.as_str(), "offline" | "disabled") {
+                self.usage.remove_machine(&id);
+                self.usage_status.insert(id, status);
+                continue;
+            }
+            keep.insert(id.clone());
+            let prev = self.usage_status.insert(id.clone(), status.clone());
+            if (prev.is_none() || prev.as_deref() != Some(status.as_str()))
+                && status == "online"
+            {
+                transitions.push(id);
+            }
+        }
+        self.usage.prune(&keep);
+        self.usage_status.retain(|m, _| keep.contains(m));
+        self.usage_dialogs.retain(|m, _| keep.contains(m));
+        self.usage_refreshing.retain(|m| keep.contains(m));
+        for machine in transitions {
+            self.start_usage_refresh(bridge, &machine, now_ms);
+        }
+    }
+
+    /// `click:Refresh usage` — canonical sets `refreshing` for the
+    /// promise's duration; the store dedup returns the in-flight
+    /// chain when one exists.
+    pub fn usage_action(&mut self, bridge: &BridgeHost, machine: &str, event: &str, now_ms: u64) {
+        if event != "click:Refresh usage" {
+            return;
+        }
+        self.usage_refreshing.insert(machine.to_string());
+        if !self.usage.is_refreshing(machine) {
+            self.start_usage_refresh(bridge, machine, now_ms);
+        }
+    }
+
+    /// Refresh settle — the TS `.finally` releases the store inflight
+    /// slot and the surface `refreshing` flag together.
+    fn usage_settle(&mut self, machine: &str) {
+        self.usage.end_refresh(machine);
+        self.usage_refreshing.remove(machine);
+    }
+
+    /// `refreshUsage` step 1 — `plugin_list`; gate chain mirrors the
+    /// TS: not_installed → disabled → skew → capability.
+    fn usage_plugin_list_result(
+        &mut self,
+        machine: &str,
+        frame: &RpcResultFrame,
+        bridge: &BridgeHost,
+    ) {
+        if !frame.ok {
+            let (code, detail) = rpc_error_parts(frame);
+            let classified = classify_usage_error(&code, &detail);
+            self.usage.apply_unavailable(
+                machine,
+                classified.reason,
+                Some(classified.detail).filter(|d| !d.is_empty()),
+            );
+            self.usage_settle(machine);
+            return;
+        }
+        let entries = plugin_entries_from_doc(frame.result.as_ref());
+        let entry = entries.iter().find(|e| e.plugin_id == USAGE_PLUGIN_ID);
+        match entry {
+            None => {
+                self.usage
+                    .apply_unavailable(machine, UsageUnavailableReason::NotInstalled, None);
+                self.usage_settle(machine);
+            }
+            Some(e) if !e.enabled => {
+                self.usage.apply_unavailable(
+                    machine,
+                    UsageUnavailableReason::Disabled,
+                    Some(e.plugin_id.clone()),
+                );
+                self.usage_settle(machine);
+            }
+            Some(e) => {
+                let host_version = bridge
+                    .machines
+                    .iter()
+                    .find(|m| m.id.as_deref() == Some(machine))
+                    .and_then(|m| m.version.clone());
+                if let Some(detail) =
+                    plugin_herdr_skew(e.min_herdr_version.as_deref(), host_version.as_deref())
+                {
+                    self.usage.apply_unavailable(
+                        machine,
+                        UsageUnavailableReason::Incompatible,
+                        Some(detail),
+                    );
+                    self.usage_settle(machine);
+                    return;
+                }
+                let id = self.call_id("usage-cap");
+                self.pending.insert(
+                    id.clone(),
+                    PendingCall::UsageCapability {
+                        machine: machine.to_string(),
+                    },
+                );
+                let _ = bridge.plugin_call(
+                    machine,
+                    USAGE_PLUGIN_ID,
+                    "capability",
+                    Vec::new(),
+                    None,
+                    None,
+                    &id,
+                );
+            }
+        }
+    }
+
+    /// `refreshUsage` step 2 — `capabilityOk` gate → `incompatible`,
+    /// pass → `ready` (quota carried through) then the `quota` read.
+    fn usage_capability_result(&mut self, machine: &str, frame: &RpcResultFrame, bridge: &BridgeHost) {
+        if !frame.ok {
+            let (code, detail) = rpc_error_parts(frame);
+            let classified = classify_usage_error(&code, &detail);
+            self.usage.apply_unavailable(
+                machine,
+                classified.reason,
+                Some(classified.detail).filter(|d| !d.is_empty()),
+            );
+            self.usage_settle(machine);
+            return;
+        }
+        let doc = frame.result.clone().unwrap_or(Value::Null);
+        match usage_capability_ok(&doc) {
+            None => {
+                let detail = doc
+                    .get("contract")
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
+                self.usage.apply_unavailable(
+                    machine,
+                    UsageUnavailableReason::Incompatible,
+                    detail,
+                );
+                self.usage_settle(machine);
+            }
+            Some((contract, version)) => {
+                self.usage.apply_ready_kept(machine, contract.clone(), version.clone());
+                let id = self.call_id("usage-quota");
+                self.pending.insert(
+                    id.clone(),
+                    PendingCall::UsageQuota {
+                        machine: machine.to_string(),
+                        contract,
+                        version,
+                    },
+                );
+                let _ = bridge.plugin_call(
+                    machine,
+                    USAGE_PLUGIN_ID,
+                    "quota",
+                    quota_args(&QuotaArgs::default()),
+                    None,
+                    None,
+                    &id,
+                );
+            }
+        }
+    }
+
+    /// `refreshUsage` step 3 — `quota` is index-independent and cheap;
+    /// a failure keeps the machine `ready` with `quotaError` set (the
+    /// index-dependent sections may still work).
+    fn usage_quota_result(
+        &mut self,
+        machine: &str,
+        contract: &str,
+        version: &str,
+        frame: &RpcResultFrame,
+        _now_ms: u64,
+    ) {
+        if !frame.ok {
+            let (code, detail) = rpc_error_parts(frame);
+            let fields = frame
+                .error
+                .as_ref()
+                .and_then(|e| e.get("fields"))
+                .cloned();
+            let info = describe_usage_error(&code, &detail, fields.as_ref());
+            self.usage.apply_quota_error(
+                machine,
+                contract.to_string(),
+                version.to_string(),
+                info,
+            );
+            self.usage_settle(machine);
+            return;
+        }
+        let doc = frame.result.clone().unwrap_or(Value::Null);
+        match quota_from_doc(&doc) {
+            Some(report) => {
+                self.usage.apply_quota(
+                    machine,
+                    contract.to_string(),
+                    version.to_string(),
+                    report,
+                );
+            }
+            None => {
+                let info = describe_usage_error(
+                    "plugin_bad_output",
+                    "usage plugin returned an unrecognized quota document",
+                    None,
+                );
+                self.usage.apply_quota_error(
+                    machine,
+                    contract.to_string(),
+                    version.to_string(),
+                    info,
+                );
+            }
+        }
+        self.usage_settle(machine);
+    }
+
+    /// `usageCapability` probe settle — TTL-cache the parsed document
+    /// (or the boundary failure as `None`) and resolve the dialog's
+    /// `cap` slot: `Ready` / `Failed` (`null` ≡ probing over).
+    fn usage_surface_capability_result(
+        &mut self,
+        machine: &str,
+        frame: &RpcResultFrame,
+        now_ms: u64,
+    ) {
+        self.usage.end_capability_probe(machine);
+        let parsed = if frame.ok {
+            frame
+                .result
+                .as_ref()
+                .and_then(|d| usage_capability_from_doc(d))
+        } else {
+            None
+        };
+        self.usage.cache_capability(machine, parsed.clone(), now_ms);
+        if let Some(d) = self.usage_dialogs.get_mut(machine) {
+            d.capability = match parsed {
+                Some(cap) => UsageCapabilityProbe::Ready(cap),
+                None => UsageCapabilityProbe::Failed,
+            };
+        }
+    }
+
+    /// One lazy section settle — the TS `cancelled` cleanup drops
+    /// results whose options signature was superseded
+    /// (`issued_key != key`); success clears the error and keeps any
+    /// prior report untouched on failure (canonical `setError` only).
+    fn usage_section_result(
+        &mut self,
+        machine: &str,
+        section: &'static str,
+        key: &str,
+        frame: &RpcResultFrame,
+    ) {
+        let Some(dialog) = self.usage_dialogs.get_mut(machine) else {
+            return;
+        };
+        if dialog.issued_key.as_deref() != Some(key) {
+            return;
+        }
+        let bad_output = |what: &str| {
+            describe_usage_error(
+                "plugin_bad_output",
+                &format!("usage plugin returned an unrecognized {what} document"),
+                None,
+            )
+        };
+        let failure = |frame: &RpcResultFrame| {
+            let (code, detail) = rpc_error_parts(frame);
+            let fields = frame
+                .error
+                .as_ref()
+                .and_then(|e| e.get("fields"))
+                .cloned();
+            describe_usage_error(&code, &detail, fields.as_ref())
+        };
+        match section {
+            "usage" => {
+                if frame.ok {
+                    match frame.result.as_ref().and_then(|d| usage_report_from_doc(d)) {
+                        Some(report) => {
+                            dialog.usage.report = Some(report);
+                            dialog.usage.error = None;
+                        }
+                        None => dialog.usage.error = Some(bad_output("usage")),
+                    }
+                } else {
+                    dialog.usage.error = Some(failure(frame));
+                }
+            }
+            "cost" => {
+                if frame.ok {
+                    match frame.result.as_ref().and_then(|d| usage_cost_from_doc(d)) {
+                        Some(report) => {
+                            dialog.cost.report = Some(report);
+                            dialog.cost.error = None;
+                        }
+                        None => dialog.cost.error = Some(bad_output("cost")),
+                    }
+                } else {
+                    dialog.cost.error = Some(failure(frame));
+                }
+            }
+            "divergence" => {
+                if frame.ok {
+                    match frame
+                        .result
+                        .as_ref()
+                        .and_then(|d| divergence_from_doc(d))
+                    {
+                        Some(report) => {
+                            dialog.divergence.report = Some(report);
+                            dialog.divergence.error = None;
+                        }
+                        None => dialog.divergence.error = Some(bad_output("divergence")),
+                    }
+                } else {
+                    dialog.divergence.error = Some(failure(frame));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// `UsageSurfaceFixture` props — live store state + dialog slots
+    /// serialized into the component's serde shape (`quotaError`
+    /// camelCase per `StateProps`; everything else snake_case).
+    pub fn usage_props(&self, machine: &str) -> Value {
+        let state = self.usage.state_or_loading(machine);
+        let status = match &state.status {
+            None | Some(UsageMachineStatus::Loading) => json!({ "kind": "loading" }),
+            Some(UsageMachineStatus::Ready { contract, version }) => json!({
+                "kind": "ready",
+                "contract": contract,
+                "version": version,
+            }),
+            Some(UsageMachineStatus::Unavailable { reason, detail }) => json!({
+                "kind": "unavailable",
+                "reason": reason.as_str(),
+                "detail": detail,
+            }),
+        };
+        let capability = self
+            .usage_dialogs
+            .get(machine)
+            .and_then(|d| match &d.capability {
+                UsageCapabilityProbe::Ready(cap) => Some(usage_capability_json(cap)),
+                _ => None,
+            });
+        let empty_dialog = UsageDialog::new(machine);
+        let dialog = self.usage_dialogs.get(machine).unwrap_or(&empty_dialog);
+        json!({
+            "machine": machine,
+            "state": {
+                "status": status,
+                "quota": state.quota.as_ref().map(usage_quota_report_json),
+                "quotaError": state.quota_error.as_ref().map(usage_error_info_json),
+            },
+            "capability": capability,
+            "refreshing": self.usage_refreshing.contains(machine),
+            "filters": {
+                "provider": dialog.provider,
+                "from": dialog.from,
+                "to": dialog.to,
+            },
+            "usage": {
+                "report": dialog.usage.report.as_ref().map(usage_report_json),
+                "error": dialog.usage.error.as_ref().map(usage_error_info_json),
+                "dimension": dialog.dimension.as_str(),
+            },
+            "cost": {
+                "report": dialog.cost.report.as_ref().map(usage_cost_report_json),
+                "error": dialog.cost.error.as_ref().map(usage_error_info_json),
+            },
+            "divergence": {
+                "report": dialog.divergence.report.as_ref().map(usage_divergence_report_json),
+                "error": dialog.divergence.error.as_ref().map(usage_error_info_json),
+            },
+        })
+    }
+
     /* ------------------------- props building ------------------------ */
 
     /// `MachinesSurfaceFixture` props JSON built from the live store —
@@ -2987,6 +3613,240 @@ fn probe_json(p: &crate::machines::MachinesProbe) -> Value {
     })
 }
 
+/* ------------------ usage props serializers (#417) -------------------- */
+//
+// Field names mirror `components/usage_surface.rs` `FixtureProps`
+// verbatim: everything snake_case except `StateProps.quotaError`
+// (`rename_all = "camelCase"`). Fields the fixture does not read
+// (`window`, `filters`, `generated_at`, coverage `providers`, quota
+// `generated_at`/`fetched_at`, cache `ttl_seconds`) are omitted —
+// serde `default` ignores nothing extra on the wire, but the fixture
+// contract is the rendered subset.
+
+fn usage_error_info_json(e: &UsageErrorInfo) -> Value {
+    json!({ "summary": e.summary, "detail": e.detail })
+}
+
+fn usage_cache_info_json(c: &UsageCacheInfo) -> Value {
+    json!({ "hit": c.hit, "age_seconds": c.age_seconds })
+}
+
+fn usage_quota_window_json(w: &UsageQuotaWindow) -> Value {
+    json!({
+        "id": w.id,
+        "label": w.label,
+        "kind": w.kind,
+        "used_percent": w.used_percent,
+        "resets_at": w.resets_at,
+        "window_duration_mins": w.window_duration_mins,
+    })
+}
+
+fn usage_quota_windows_json(windows: &[UsageQuotaWindow]) -> Value {
+    Value::Array(windows.iter().map(usage_quota_window_json).collect())
+}
+
+fn usage_quota_provider_json(p: &UsageQuotaProvider) -> Value {
+    json!({
+        "provider": p.provider,
+        "status": p.status,
+        "detail": p.detail,
+        "plan": p.plan,
+        "windows": usage_quota_windows_json(&p.windows),
+        "checked_at": p.checked_at,
+        "stale": p.stale,
+        "stale_reason": p.stale_reason,
+        "reset_credits_available": p.reset_credits_available,
+        "cache": p.cache.as_ref().map(usage_cache_info_json),
+    })
+}
+
+fn usage_quota_account_json(a: &UsageQuotaAccount) -> Value {
+    json!({
+        "account": a.account,
+        "provider": a.provider,
+        "status": a.status,
+        "detail": a.detail,
+        "plan": a.plan,
+        "windows": usage_quota_windows_json(&a.windows),
+    })
+}
+
+fn usage_quota_hub_json(h: &UsageQuotaHub) -> Value {
+    json!({
+        "id": h.id,
+        "status": h.status,
+        "detail": h.detail,
+        "stale": h.stale,
+        "stale_reason": h.stale_reason,
+        "endpoint": h.endpoint,
+        "accounts": h.accounts.iter().map(usage_quota_account_json).collect::<Vec<_>>(),
+    })
+}
+
+fn usage_quota_report_json(q: &UsageQuotaReport) -> Value {
+    json!({
+        "cache_ttl_seconds": q.cache_ttl_seconds,
+        "providers": q.providers.iter().map(usage_quota_provider_json).collect::<Vec<_>>(),
+        "hubs": q.hubs.iter().map(usage_quota_hub_json).collect::<Vec<_>>(),
+    })
+}
+
+fn usage_totals_json(t: &UsageTotals) -> Value {
+    json!({
+        "events": t.events,
+        "input_tokens": t.input_tokens,
+        "output_tokens": t.output_tokens,
+        "cache_read_input_tokens": t.cache_read_input_tokens,
+        "cache_creation_input_tokens": t.cache_creation_input_tokens,
+        "thinking_tokens": t.thinking_tokens,
+        "total_tokens": t.total_tokens,
+        "provider_reported_cost_usd": t.provider_reported_cost_usd,
+        "provider_reported_cost_events": t.provider_reported_cost_events,
+    })
+}
+
+fn usage_breakdown_entry_json(e: &UsageBreakdownEntry) -> Value {
+    json!({
+        "key": e.key,
+        "events": e.events,
+        "input_tokens": e.input_tokens,
+        "output_tokens": e.output_tokens,
+        "cache_read_input_tokens": e.cache_read_input_tokens,
+        "cache_creation_input_tokens": e.cache_creation_input_tokens,
+        "total_tokens": e.total_tokens,
+        "thinking_tokens": e.thinking_tokens,
+        "provider_reported_cost_usd": e.provider_reported_cost_usd,
+    })
+}
+
+fn usage_breakdowns_entries_json(entries: &[UsageBreakdownEntry]) -> Value {
+    Value::Array(entries.iter().map(usage_breakdown_entry_json).collect())
+}
+
+fn usage_breakdowns_json(b: &UsageBreakdowns) -> Value {
+    json!({
+        "by_provider": usage_breakdowns_entries_json(&b.by_provider),
+        "by_model": usage_breakdowns_entries_json(&b.by_model),
+        "by_host": usage_breakdowns_entries_json(&b.by_host),
+        "by_project": usage_breakdowns_entries_json(&b.by_project),
+        "by_session": usage_breakdowns_entries_json(&b.by_session),
+        "by_pane": usage_breakdowns_entries_json(&b.by_pane),
+    })
+}
+
+fn usage_coverage_json(c: &UsageCoverage) -> Value {
+    json!({
+        "sessions_total": c.sessions_total,
+        "sessions_ok": c.sessions_ok,
+        "sessions_with_issues": c.sessions_with_issues,
+        "sessions_stale": c.sessions_stale,
+        "sessions_events_missing": c.sessions_events_missing,
+    })
+}
+
+fn usage_source_json(s: &UsageSource) -> Value {
+    json!({ "complete": s.complete })
+}
+
+fn usage_report_json(r: &UsageReport) -> Value {
+    json!({
+        "totals": usage_totals_json(&r.totals),
+        "cache_tokens": {
+            "providers": r.cache_tokens.iter().map(|p: &UsageCacheTokenProvider| json!({
+                "provider": p.provider,
+                "status": p.status,
+                "events": p.events,
+                "cache_read_input_tokens": p.cache_read_input_tokens,
+                "cache_creation_input_tokens": p.cache_creation_input_tokens,
+                "detail": p.detail,
+            })).collect::<Vec<_>>(),
+        },
+        "breakdowns": usage_breakdowns_json(&r.breakdowns),
+        "coverage": usage_coverage_json(&r.coverage),
+        "source": r.source.as_ref().map(usage_source_json),
+        "warnings": r.warnings,
+        "hint": r.hint,
+    })
+}
+
+fn usage_cost_block_json(c: &UsageCostBlock) -> Value {
+    json!({
+        "disclaimer": c.disclaimer,
+        "estimated_cost_usd": c.estimated_cost_usd,
+        "estimate_complete": c.estimate_complete,
+        "priced_models": c.priced_models,
+        "unpriced_models": c.unpriced_models.iter().map(|u: &UsageUnpricedModel| json!({
+            "key": u.key,
+        })).collect::<Vec<_>>(),
+        "provider_reported_cost_usd": c.provider_reported_cost_usd,
+        "pricing": c.pricing.as_ref().map(|p: &UsagePricingInfo| json!({
+            "status": p.status,
+            "known_models": p.known_models,
+            "user_overrides": p.user_overrides,
+        })),
+        "by_model": c.by_model.iter().map(|m: &UsageCostModelRow| {
+            let mut row = usage_breakdown_entry_json(&m.entry);
+            row["estimated_cost_usd"] = json!(m.estimated_cost_usd);
+            row["cost_source"] = json!(m.cost_source);
+            row
+        }).collect::<Vec<_>>(),
+    })
+}
+
+fn usage_cost_report_json(c: &UsageCostReport) -> Value {
+    // `CostReportProps` flattens `ReportProps` — merge the report
+    // fields with the `cost` key at the top level.
+    let mut report = usage_report_json(&c.report);
+    if let Value::Object(map) = &mut report {
+        map.insert("cost".to_string(), c.cost.as_ref().map(usage_cost_block_json).unwrap_or(Value::Null));
+    }
+    report
+}
+
+fn usage_divergence_quota_json(q: &UsageDivergenceQuota) -> Value {
+    json!({
+        "status": q.status,
+        "plan": q.plan,
+        "stale": q.stale,
+        "windows": usage_quota_windows_json(&q.windows),
+    })
+}
+
+fn usage_divergence_comparison_json(c: &UsageDivergenceComparison) -> Value {
+    json!({
+        "provider": c.provider,
+        "verdict": c.verdict,
+        "detail": c.detail,
+        "quota": c.quota.as_ref().map(usage_divergence_quota_json),
+        "measured": c.measured.as_ref().map(|m: &UsageDivergenceMeasured| json!({
+            "events": m.events,
+            "total_tokens": m.total_tokens,
+        })),
+        "window_alignment": c.window_alignment,
+    })
+}
+
+fn usage_divergence_report_json(d: &UsageDivergenceReport) -> Value {
+    json!({
+        "comparisons": d.comparisons.iter().map(usage_divergence_comparison_json).collect::<Vec<_>>(),
+        "notes": d.notes,
+        "hint": d.hint,
+    })
+}
+
+fn usage_capability_json(c: &UsageCapability) -> Value {
+    json!({
+        "contract": c.contract,
+        "version": c.version,
+        "sources": c.sources.iter().map(|s| json!({
+            "id": s.id,
+            "status": s.status,
+            "detail": s.detail,
+        })).collect::<Vec<_>>(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3247,5 +4107,162 @@ mod tests {
         let props = host.mcp_props("m1");
         assert_eq!(props["state"]["status"]["kind"], json!("unavailable"));
         assert!(!host.mcp.is_refreshing("m1"));
+    }
+
+    /* ---------------------------- usage surface --------------------- */
+
+    fn usage_dialog<'a>(host: &'a mut SurfaceDataHost, machine: &str) -> &'a mut UsageDialog {
+        host.usage_dialogs
+            .entry(machine.to_string())
+            .or_insert_with(|| UsageDialog::new(machine))
+    }
+
+    fn usage_report_doc() -> Value {
+        json!({
+            "totals": { "events": 3, "total_tokens": 1200 },
+            "coverage": { "sessions_total": 2, "sessions_ok": 2 }
+        })
+    }
+
+    #[test]
+    fn usage_props_empty_state_is_loading() {
+        // TS `EMPTY` + `cap ?? null` — never-resolved machine reads
+        // loading with null capability and empty filter/section slots.
+        let host = SurfaceDataHost::new();
+        let props = host.usage_props("m1");
+        assert_eq!(props["machine"], json!("m1"));
+        assert_eq!(props["state"]["status"], json!({ "kind": "loading" }));
+        assert_eq!(props["state"]["quota"], Value::Null);
+        assert_eq!(props["state"]["quotaError"], Value::Null);
+        assert_eq!(props["capability"], Value::Null);
+        assert_eq!(props["refreshing"], json!(false));
+        assert_eq!(props["filters"]["provider"], json!(""));
+        assert_eq!(props["usage"]["report"], Value::Null);
+        assert_eq!(props["usage"]["dimension"], json!("by_provider"));
+        assert_eq!(props["cost"]["report"], Value::Null);
+        assert_eq!(props["divergence"]["report"], Value::Null);
+    }
+
+    #[test]
+    fn usage_quota_result_readies_and_feeds_props() {
+        let mut host = SurfaceDataHost::new();
+        host.usage.begin_refresh("m1", 0);
+        host.usage_quota_result(
+            "m1",
+            "herdr-plugins.usage/v1",
+            "1.2.0",
+            &frame(
+                true,
+                json!({
+                    "providers": [{
+                        "provider": "claude",
+                        "status": "ok",
+                        "plan": "pro",
+                        "windows": [{
+                            "id": "five_hour",
+                            "label": "5h",
+                            "kind": "session",
+                            "used_percent": 42.5,
+                            "resets_at": "2026-01-03T05:00:00Z"
+                        }]
+                    }],
+                    "hubs": []
+                }),
+            ),
+            0,
+        );
+        let props = host.usage_props("m1");
+        assert_eq!(
+            props["state"]["status"],
+            json!({ "kind": "ready", "contract": "herdr-plugins.usage/v1", "version": "1.2.0" })
+        );
+        let provider = &props["state"]["quota"]["providers"][0];
+        assert_eq!(provider["provider"], json!("claude"));
+        assert_eq!(provider["windows"][0]["used_percent"], json!(42.5));
+        assert!(!host.usage.is_refreshing("m1"));
+    }
+
+    #[test]
+    fn usage_quota_failure_keeps_ready_and_last_quota() {
+        // Canonical: a quota failure keeps the machine `ready` with
+        // `quotaError` set and the last good quota row.
+        let mut host = SurfaceDataHost::new();
+        host.usage_quota_result(
+            "m1",
+            "c",
+            "v",
+            &frame(true, json!({ "providers": [], "hubs": [] })),
+            0,
+        );
+        let mut f = frame(false, Value::Null);
+        f.error = Some(json!({"code": "plugin_timeout", "message": "timed out"}));
+        host.usage_quota_result("m1", "c", "v", &f, 0);
+        let props = host.usage_props("m1");
+        assert_eq!(props["state"]["status"]["kind"], json!("ready"));
+        assert!(props["state"]["quota"].is_object());
+        assert_eq!(
+            props["state"]["quotaError"]["summary"],
+            json!("timed out")
+        );
+    }
+
+    #[test]
+    fn usage_section_result_drops_stale_key_and_settles() {
+        // The TS `cancelled` cleanup: a response issued under a
+        // superseded options signature never lands.
+        let mut host = SurfaceDataHost::new();
+        usage_dialog(&mut host, "m1").note_sections_issued("k1".to_string());
+        host.usage_section_result("m1", "usage", "k0", &frame(true, usage_report_doc()));
+        assert_eq!(host.usage_props("m1")["usage"]["report"], Value::Null);
+        host.usage_section_result("m1", "usage", "k1", &frame(true, usage_report_doc()));
+        let props = host.usage_props("m1");
+        assert_eq!(props["usage"]["report"]["totals"]["events"], json!(3.0));
+        assert_eq!(props["usage"]["error"], Value::Null);
+    }
+
+    #[test]
+    fn usage_section_error_keeps_prior_report() {
+        // Canonical `.catch` sets only the error — the last good
+        // report stays rendered alongside it.
+        let mut host = SurfaceDataHost::new();
+        usage_dialog(&mut host, "m1").note_sections_issued("k1".to_string());
+        host.usage_section_result("m1", "cost", "k1", &frame(true, usage_report_doc()));
+        let mut f = frame(false, Value::Null);
+        f.error = Some(json!({"code": "plugin_error", "message": "index gone"}));
+        host.usage_section_result("m1", "cost", "k1", &f);
+        let props = host.usage_props("m1");
+        assert!(props["cost"]["report"].is_object());
+        assert!(props["cost"]["error"]["summary"].is_string());
+    }
+
+    #[test]
+    fn usage_surface_capability_result_caches_and_resolves() {
+        // `usageCapability` settle — parsed doc caches under the 30 s
+        // TTL and the dialog's `cap` slot reads `Ready`.
+        let mut host = SurfaceDataHost::new();
+        host.usage_dialogs
+            .insert("m1".to_string(), UsageDialog::new("m1"));
+        assert!(host.usage.begin_capability_probe("m1"));
+        host.usage_surface_capability_result(
+            "m1",
+            &frame(
+                true,
+                json!({
+                    "contract": "herdr-plugins.usage/v1",
+                    "version": "1.0.0",
+                    "commands": ["usage", "quota", "cost", "divergence"],
+                    "sources": [{"id": "conversations-index", "status": "available"}]
+                }),
+            ),
+            1_000,
+        );
+        let props = host.usage_props("m1");
+        assert_eq!(props["capability"]["contract"], json!("herdr-plugins.usage/v1"));
+        assert_eq!(
+            props["capability"]["sources"][0]["id"],
+            json!("conversations-index")
+        );
+        // Cached probe — the next `cached_capability` read hits the TTL.
+        assert!(host.usage.cached_capability("m1", 2_000).is_some());
     }
 }

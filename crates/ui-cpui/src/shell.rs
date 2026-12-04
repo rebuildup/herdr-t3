@@ -593,6 +593,8 @@ impl ShellView {
         // `initMcp` lifecycle — prune departed machines, refresh on
         // online transitions / first sight (mcp.ts).
         self.panel.data.mcp_sync_machines(bridge, now);
+        // `initUsage` lifecycle — same shape (usage.ts, #417).
+        self.panel.data.usage_sync_machines(bridge, now);
         let (wt_results, rest): (Vec<_>, Vec<_>) = passthrough
             .into_iter()
             .partition(|f| f.id.starts_with(WT_ID_PREFIX));
@@ -3620,6 +3622,14 @@ fn right_panel(
                     // `McpSurface` mount effect — refresh while the
                     // status reads `loading`; the store dedups.
                     "mcp" => panel.data.ensure_mcp(bridge, machine, pump_now),
+                    // `UsageSurface` mount path — filter readback,
+                    // capability probe, store refresh, lazy sections.
+                    "usage" => panel.data.ensure_usage(
+                        bridge,
+                        machine,
+                        pump_now,
+                        &panel.cx.named_inputs,
+                    ),
                     _ => {}
                 }
             }
@@ -3643,6 +3653,7 @@ fn right_panel(
                         worktrees_surface(ui, panel, scope, workspace);
                     }
                     Some("mcp") => mcp_surface(ui, panel, machine),
+                    Some("usage") => usage_surface(ui, panel, machine),
                     Some(kind) => {
                         let title = active.as_ref().map(|s| s.title()).unwrap_or("Surface");
                         ui.column()
@@ -3690,6 +3701,8 @@ fn right_panel(
             );
         } else if active_kind == Some("mcp") {
             panel.data.mcp_action(bridge, machine, &event, now);
+        } else if active_kind == Some("usage") {
+            panel.data.usage_action(bridge, machine, &event, now);
         } else {
             panel.data.machines_action(bridge, machine, &event, now);
         }
@@ -3861,6 +3874,14 @@ fn worktrees_surface(
 fn mcp_surface(ui: &mut Ui<'_>, panel: &mut PanelState, machine: &str) {
     let props = panel.data.mcp_props(machine);
     crate::components::mcp_surface::render_fixture(ui, &props, &[], &mut panel.cx);
+}
+
+/// `usage.surface` — build the live prop bag and render the ported
+/// `UsageSurface` fixture component (canonical #417 read-only plugin
+/// surface; data ensure ran in the keep-mounted pump).
+fn usage_surface(ui: &mut Ui<'_>, panel: &mut PanelState, machine: &str) {
+    let props = panel.data.usage_props(machine);
+    crate::components::usage_surface::render_fixture(ui, &props, &[], &mut panel.cx);
 }
 
 /// `sessions.surface` — ensure data (the throttled visible-surface
