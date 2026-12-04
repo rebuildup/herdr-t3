@@ -1388,8 +1388,15 @@ fn workspace_header(
                 if cx.pane_menu.borrow().is_none()
                     && cx.capture_action.borrow().as_deref() == Some("pane-menu")
                 {
-                    *cx.pane_menu.borrow_mut() = Some(more.rect());
-                    *cx.capture_action.borrow_mut() = None;
+                    // `Response::rect` is last frame's layout — empty in
+                    // the first frame. Keep the action pending until the
+                    // trigger reports real bounds or the anchored menu
+                    // pins to the window origin (#1015 §2.6 evidence).
+                    let r = more.rect();
+                    if r.w > 0.0 && r.h > 0.0 {
+                        *cx.pane_menu.borrow_mut() = Some(r);
+                        *cx.capture_action.borrow_mut() = None;
+                    }
                 }
             }
             // Windows caption buttons (ADR-0042): the hidden titlebar
@@ -2358,7 +2365,11 @@ fn tab_strip(
     // Inline-rename target (`TabStrip` double-click → `ui.text_input`
     // swap). Read once per frame; `tab_id` match drives the swap.
     let renaming_tab = bridge.tab_rename.borrow().clone();
+    // Canonical TabStrip root is `flex-1` — it absorbs the header's
+    // free width so the focused-pane summary and ⋯/split action cluster
+    // sit at the right edge, not packed against the tabs.
     ui.row()
+        .w_fill()
         .min_w(44.0)
         .items_center()
         .gap(4.0)
