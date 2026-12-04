@@ -906,10 +906,10 @@ fn workspace_row(
 }
 
 /// Workspace `ContextMenu` — right-click on a `WorkspaceRow` (#1015
-/// parity with `WorkspaceRow.tsx`). Items: Focus, New workspace here,
-/// Close (destructive). Rename… and Copy workspace ID depend on the
-/// unported rename feature and a public clipboard-write API — recorded
-/// gaps. Anchored below the row, `align=Start`, light-dismiss overlay.
+/// parity with `WorkspaceRow.tsx`). Canonical order: Focus, Rename…,
+/// New workspace here, Copy workspace ID, separator, Close
+/// (destructive). Anchored below the row, `align=Start`,
+/// light-dismiss overlay.
 fn workspace_context_menu(
     ui: &mut Ui<'_>,
     bridge: &BridgeHost,
@@ -947,21 +947,28 @@ fn workspace_context_menu(
             .p(4.0)
             .children(|ui| {
                 let item = |ui: &mut Ui<'_>,
+                                icon_name: Option<IconName>,
                                 label: &str,
                                 destructive: bool,
+                                copy: Option<String>,
                                 on_click: Option<Box<dyn FnOnce()>>| {
+                    let fg = if destructive { t.destructive } else { t.foreground };
                     let (_, r) = ui
                         .row()
                         .min_h(28.0)
                         .w_fill()
                         .px(8.0)
                         .items_center()
+                        .gap(8.0)
                         .rounded(4.0)
                         .hover(|s| s.bg(t.muted))
                         .children_with_response(|ui| {
+                            if let Some(name) = icon_name {
+                                icon(ui, name, 14.0, fg);
+                            }
                             ui.text(label.to_string())
                                 .text_size(13.0)
-                                .text_color(if destructive { t.destructive } else { t.foreground });
+                                .text_color(fg);
                         });
                     if r.hovered() {
                         ui.set_cursor(CursorIcon::Pointer);
@@ -969,6 +976,9 @@ fn workspace_context_menu(
                     if r.clicked() {
                         if let Some(f) = on_click {
                             f();
+                        }
+                        if let Some(text) = copy {
+                            ui.copy_text(text);
                         }
                         *ws_menu.borrow_mut() = None;
                     }
@@ -983,7 +993,7 @@ fn workspace_context_menu(
                 // Focus — same path as the row click: select + navigate.
                 // Navigation is deferred through `pending_nav` (drained
                 // by `render`) so `&mut Router` stays out of the closure.
-                item(ui, "Focus", false, {
+                item(ui, Some(IconName::Mouse), "Focus", false, None, {
                     let (m2, w2, c2) = (mid.clone(), wsid.clone(), cur.clone());
                     let nav = Router::workspace_hash(&m2, &w2);
                     let pn = pending_nav.clone();
@@ -992,13 +1002,9 @@ fn workspace_context_menu(
                         *pn.borrow_mut() = Some(nav);
                     }))
                 });
-                item(ui, "New workspace here", false, {
-                    let p = serde_json::json!({"focus": true});
-                    Some(rpc("workspace.create", p))
-                });
                 // Rename… — opens the shared `RenameDialog`; label from
                 // the workspace's own snapshot info.
-                item(ui, "Rename…", false, {
+                item(ui, Some(IconName::Edit), "Rename…", false, None, {
                     let ws_label = bridge
                         .snapshots
                         .get(&mid)
@@ -1012,10 +1018,17 @@ fn workspace_context_menu(
                         *rn.borrow_mut() = Some(("workspace".to_string(), w3, l3, m3));
                     }))
                 });
+                item(ui, Some(IconName::Edit), "New workspace here", false, None, {
+                    let p = serde_json::json!({"focus": true});
+                    Some(rpc("workspace.create", p))
+                });
+                // Copy workspace ID — canonical `navigator.clipboard`
+                // write; `ui.copy_text` is the cpui clipboard path.
+                item(ui, Some(IconName::Copy), "Copy workspace ID", false, Some(wsid.clone()), None);
                 ui.column().h(9.0).w_fill().justify_center().children(|ui| {
                     ui.column().h(1.0).w_fill().bg(t.border);
                 });
-                item(ui, "Close", true, {
+                item(ui, Some(IconName::Close), "Close", true, None, {
                     let p = serde_json::json!({"workspace_id": wsid});
                     Some(rpc("workspace.close", p))
                 });
