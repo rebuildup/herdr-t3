@@ -177,18 +177,23 @@ simplified renderings are not a reference.
     `scripts/compare-shell-matrix.py` reproduces the per-scenario
     parity table (mean-abs diff, sidebar-band luminance, lit fraction)
     from the raw PNGs.
-  - `pane-menu` scenario caveat (found during evidence review): the
-    CPUI capture shows the ⋯ DropdownMenu pinned top-left over the
-    sidebar (popover #111 fill, ~20 item rows) instead of below the
-    trigger. Root cause is capture-path-only: `capture-action` fires
-    during the first rendered frames, where `more.rect()` still
-    returns last-frame layout — **empty in the first frame** (cpui
-    `Widget::rect` contract) — so the stored anchor degenerates to the
-    window origin and never re-anchors. Real clicks happen after
-    layout, so the product path is unaffected. Fix direction: keep
-    `capture_action` pending until `more.rect()` is non-empty (or
-    re-resolve the anchor each frame while the menu is open).
-    Verified by re-capture at `fc7ad2c3` — reproduces identically.
+  - `pane-menu` scenario caveat — RESOLVED (`07de8d33`): the CPUI
+    capture showed the ⋯ DropdownMenu pinned top-left over the
+    sidebar (popover #111 fill, ~20 item rows). Root cause was
+    capture-path-only: `capture-action` fired during the first
+    rendered frames where `Response::rect()` still returns the
+    documented empty last-frame rect, so the stored anchor
+    degenerated to the window origin and never re-anchored. The fix
+    keeps the action pending until the trigger reports real bounds.
+    Re-capture at `72b4e197` shows the menu anchored below the
+    trigger like the Electron leg.
+  - Same review found a real layout divergence: canonical `TabStrip`
+    root is `flex-1` (`TabStrip.tsx:89`), absorbing free header width
+    so the focused-pane summary + ⋯/split cluster sit at the right
+    edge; the port sized the strip to content, packing the whole
+    action cluster against the tabs. Fixed with `.w_fill()` on the
+    strip row — verified: menu now anchors at the right edge
+    (x≈1225–1422 logical) matching Electron (≈1280–1380).
 
 - 2026-12-04 (later) — `agent-details` surface + `SidebarControl`:
   - `agent-details` surface content wired (`75ae0139`):
