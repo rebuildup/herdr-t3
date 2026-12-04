@@ -173,6 +173,21 @@ fn parse_link_regions(payload: &Value) -> Vec<LinkRegion> {
 /// opener. Fire-and-forget: a failed open leaves the link inert like
 /// the TS `window.open` returning null.
 fn open_url(url: &str) {
+    // Test hook (issue #938 live evidence): `HOXAY_CPUI_URL_OPENER`
+    // replaces the platform opener so the link-activation chain is
+    // observable end-to-end without launching a real browser.
+    // `HOXAY_CPUI_URL_OPENER_ARGS` (whitespace-split) precedes the URL
+    // argument — Windows legs route through `cmd.exe /c <script>`.
+    if let Ok(opener) = std::env::var("HOXAY_CPUI_URL_OPENER") {
+        if !opener.is_empty() {
+            let mut cmd = std::process::Command::new(opener);
+            if let Ok(args) = std::env::var("HOXAY_CPUI_URL_OPENER_ARGS") {
+                cmd.args(args.split_whitespace());
+            }
+            let _ = cmd.arg(url).spawn();
+            return;
+        }
+    }
     #[cfg(target_os = "macos")]
     let mut cmd = {
         let mut c = std::process::Command::new("open");
@@ -330,6 +345,10 @@ pub struct MountProbe {
     pub ime_anchor: Option<Rect>,
     /// Cumulative marked-text overlay draws handed to the painter.
     pub ime_draws_painted: u64,
+    /// Resolved link regions are installed on this mount's surface —
+    /// the `pane.link.resolve` → `set_link_regions` half of the
+    /// hover/click chain (issue #751/#938 evidence).
+    pub link_regions_active: bool,
 }
 
 /// The product terminal registry. Single-owner state like the rest of
@@ -1220,6 +1239,7 @@ impl TerminalHost {
             ime_text: m.ime_view.as_ref().map(|iv| iv.text.clone()),
             ime_anchor: m.ime_anchor,
             ime_draws_painted: m.ime_draws,
+            link_regions_active: m.link_regions_active,
         })
     }
 

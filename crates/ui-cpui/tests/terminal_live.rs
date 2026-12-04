@@ -747,6 +747,155 @@ fn live_terminal_foundation_acceptance() {
             }),
         )
     });
+    // ---- (viii) pane links: hover → resolve → regions → click →
+    // activate → platform open (issue #751, #938 live leg). A URL is
+    // echoed into the pane; hovering a cell inside it fires the
+    // debounced `pane.link.resolve`, the result installs link regions,
+    // and a press+release on the same cell sends `pane.link.activate`.
+    // The platform open is rerouted through HOXAY_CPUI_URL_OPENER so
+    // the full chain is observed without launching a real browser.
+    let dir0 = evidence_dir();
+    std::fs::create_dir_all(&dir0).ok();
+    let opened = dir0.join("link-opened.txt");
+    // Platform opener recorder: Unix gets an executable shell script;
+    // Windows routes `cmd.exe /c link-opener.bat <url>` through the
+    // HOXAY_CPUI_URL_OPENER_ARGS hook (batch files are not directly
+    // spawnable).
+    #[cfg(unix)]
+    {
+        let opener = dir0.join("link-opener.sh");
+        std::fs::write(
+            &opener,
+            format!("#!/bin/sh\necho \"$1\" >> '{}'\n", opened.display()),
+        )
+        .ok();
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&opener, std::fs::Permissions::from_mode(0o755));
+        }
+        std::env::set_var("HOXAY_CPUI_URL_OPENER", &opener);
+    }
+    #[cfg(windows)]
+    {
+        let opener = dir0.join("link-opener.bat");
+        std::fs::write(
+            &opener,
+            format!("@echo off\r\necho %~1>> \"{}\"\r\n", opened.display()),
+        )
+        .ok();
+        std::env::set_var("HOXAY_CPUI_URL_OPENER", r"C:\Windows\System32\cmd.exe");
+        std::env::set_var(
+            "HOXAY_CPUI_URL_OPENER_ARGS",
+            format!("/c {}", opener.display()),
+        );
+    }
+
+    let _ = Command::new("herdr")
+        .arg("--session")
+        .arg(&env.session)
+        .args(["pane", "run", &pane_id, "echo https://example.com/hx938-link"])
+        .output();
+    let link_row = rig.pump_until(20, "link row visible", |rig| {
+        rig.probe(&pane_key).is_some_and(|p| {
+            p.visible_rows
+                .iter()
+                .any(|(_, t)| t.contains("example.com"))
+        })
+    });
+    // Cell inside the URL: middle of "example.com" on its row.
+    let link_cell = rig.probe(&pane_key).and_then(|p| {
+        let (row_y, text) = p
+            .visible_rows
+            .iter()
+            .find(|(_, t)| t.contains("example.com"))
+            .map(|(y, t)| (*y, t.clone()))?;
+        let col = text.find("example.com")? + 5;
+        let rect = p.rect?;
+        let m = p.metrics?;
+        Some((
+            (f64::from(rect.x) + (col as f64 + 0.5) * f64::from(m.cell_w)) as f32,
+            (f64::from(rect.y) + (f64::from(row_y) + 0.5) * f64::from(m.cell_h)) as f32,
+        ))
+    });
+    let mut link_resolve = false;
+    let mut link_regions = false;
+    // `link_cell` is Some only when the URL row is in visible_rows.
+    if let Some((x, y)) = link_cell {
+        // Hover only — Input keeps `pointer` across frames, so one
+        // injection holds the probe cell stable through the debounce.
+        rig.frame(Some(&move |input: &mut cpui::Input| {
+            input.pointer = Some((x, y));
+        }));
+        link_resolve = rig.pump_until(15, "pane.link.resolve", |rig| {
+            rig.probe(&pane_key).is_some_and(|p| {
+                p.outbox.iter().any(|f| {
+                    f.get("type").and_then(Value::as_str) == Some("rpc")
+                        && f.get("method").and_then(Value::as_str)
+                            == Some("pane.link.resolve")
+                })
+            })
+        });
+        link_regions = rig.pump_until(15, "link regions installed", |rig| {
+            rig.probe(&pane_key)
+                .is_some_and(|p| p.link_regions_active)
+        });
+        // Press + release on the same cell → LinkActivate.
+        rig.frame(Some(&move |input: &mut cpui::Input| {
+            input.pointer = Some((x, y));
+            input.pressed = true;
+            input.down = true;
+        }));
+        rig.frame(Some(&move |input: &mut cpui::Input| {
+            input.pointer = Some((x, y));
+            input.released = true;
+            input.down = false;
+        }));
+        rig.pump(6);
+    }
+    let link_probe = rig.probe(&pane_key);
+    let activate_sent = link_probe.as_ref().is_some_and(|p| {
+        p.outbox.iter().any(|f| {
+            f.get("type").and_then(Value::as_str) == Some("rpc")
+                && f.get("method").and_then(Value::as_str) == Some("pane.link.activate")
+        })
+    });
+    // The lnk-act- rpc_result drains into link_open_urls → open_url →
+    // the HOXAY_CPUI_URL_OPENER script appends the URL.
+    let opened_ok = rig.pump_until(15, "link opener fired", |_rig| {
+        std::fs::read_to_string(&opened)
+            .is_ok_and(|s| s.contains("https://example.com/hx938-link"))
+    });
+    checks.push(if link_row
+        && link_resolve
+        && link_regions
+        && activate_sent
+        && opened_ok
+    {
+        Check::pass(
+            "link.hover-activate",
+            json!({
+                "resolve_sent": link_resolve,
+                "regions_installed": link_regions,
+                "activate_sent": activate_sent,
+                "opener_fired": opened_ok,
+                "cell": link_cell.map(|(x, y)| json!({"x": x, "y": y})),
+            }),
+        )
+    } else {
+        Check::fail(
+            "link.hover-activate",
+            json!({
+                "row_visible": link_row,
+                "resolve_sent": link_resolve,
+                "regions_installed": link_regions,
+                "activate_sent": activate_sent,
+                "opener_fired": opened_ok,
+                "cell": link_cell.map(|(x, y)| json!({"x": x, "y": y})),
+            }),
+        )
+    });
+    rig.pump(4);
+
     // ---- (vii) IME: preedit injection → marked-text overlay + caret
     // (issue #1034). `Context::inject_input` carries `Input.preedit`
     // like a platform IME frame; the focused mount's surface must run
