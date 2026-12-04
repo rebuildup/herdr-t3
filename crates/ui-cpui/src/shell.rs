@@ -18,7 +18,10 @@ use cpui::{CursorIcon, IconName, Key, Sizing, Ui};
 use protocol_codec::{AgentInfo, PaneInfo, SessionSnapshot, TabInfo};
 use serde_json::{Number, Value};
 use state_projections::notices::{AttentionTracker, NoticeStore};
-use state_projections::{derive_workspace, pane_canvas_view, pane_title, workspace_title};
+use state_projections::{
+    derive_workspace, next_pane_in_reading_order, pane_canvas_view, panel_focused_pane,
+    pane_title, workspace_title,
+};
 
 use crate::bridge_host::{BridgeHost, WT_ID_PREFIX};
 use crate::components::notice_toasts::toast_entry_for_notice;
@@ -724,10 +727,11 @@ impl ShellView {
         // inside the panel tab bar.
         let panel_add_anchor = panel.cx.panel_add_menu.borrow().clone();
         if let Some(anchor) = panel_add_anchor {
-            let focused = derive_workspace(snapshot, route_workspace.as_deref())
-                .focused_pane
-                .and_then(|p| p.pane_id.clone())
-                .or_else(|| snapshot.and_then(|s| s.focused_pane_id.clone()));
+            // Canonical `RightPanel` `focusedPane`: layout-focused pane
+            // across all snapshot panes, then the view model — no
+            // `snapshot.focused_pane_id` fallback.
+            let focused = panel_focused_pane(snapshot, route_workspace.as_deref())
+                .and_then(|p| p.pane_id.clone());
             panel_add_menu(ui, panel, &scope, focused.as_deref(), anchor);
         }
         // Pending surface opens recorded by menu items (⋯ surface list,
@@ -1505,23 +1509,29 @@ fn pane_actions_menu(
                         serde_json::json!({"pane_id":fid,"direction":"right"}),
                     )),
                 );
+                // `focusNextPane` — `nextPaneInReadingOrder` over the
+                // layout rects, then `pane.focus` on the successor
+                // (NOT `pane.focus_direction`).
+                let focus_next = focused.as_deref().and_then(|fid_str| {
+                    let panes: Vec<PaneInfo> =
+                        view.tab_panes.iter().map(|p| (*p).clone()).collect();
+                    next_pane_in_reading_order(&panes, view.layout, Some(fid_str))
+                        .map(|np| rpc("pane.focus", serde_json::json!({"pane_id": np})))
+                });
                 item(
                     ui,
                     IconName::Locate,
                     "Focus next pane",
                     pane_count >= 2,
                     false,
-                    Some(rpc(
-                        "pane.focus_direction",
-                        serde_json::json!({"pane_id":fid,"direction":"right"}),
-                    )),
+                    focus_next,
                 );
                 item(
                     ui,
                     IconName::Close,
                     "Close pane",
                     focused.is_some(),
-                    true,
+                    false,
                     Some(rpc("pane.close", serde_json::json!({"pane_id":fid}))),
                 );
                 sep(ui);
@@ -1554,48 +1564,68 @@ fn pane_actions_menu(
                         Some(rename("tab", tid2, tlab)),
                     );
                 }
-                if let Some(p) = view.focused_pane {
-                    if let Some(pid2) = p.pane_id.clone() {
-                        item(
-                            ui,
-                            IconName::PenTool,
-                            "Rename pane",
-                            true,
-                            false,
-                            Some(rename("pane", pid2.clone(), pane_title(p))),
-                        );
-                        // Prompt agent…/Send text to pane… — opens the
-                        // shared `PaneMessageDialog` via `bridge.message`.
-                        let is_agent = p.agent.is_some();
-                        let agent_name = p.agent.clone().unwrap_or_default();
+                // Pane-scoped rows — canonical renders them disabled
+                // (not absent) when no pane is focused.
+                let pane_ctx = view.focused_pane.and_then(|p| {
+                    p.pane_id
+                        .clone()
+                        .map(|pid| (pid, p.agent.clone(), pane_title(p)))
+                });
+                let pane_enabled = pane_ctx.is_some();
+                item(
+                    ui,
+                    IconName::PenTool,
+                    "Rename pane",
+                    pane_enabled,
+                    false,
+                    pane_ctx
+                        .as_ref()
+                        .map(|(pid, _, title)| rename("pane", pid.clone(), title.clone())),
+                );
+                // Prompt agent…/Send text to pane… — opens the shared
+                // `PaneMessageDialog` via `bridge.message`.
+                let (msg_label, msg_click): (&str, Option<Box<dyn FnOnce()>>) = match &pane_ctx {
+                    Some((pid, agent, _)) => {
+                        let is_agent = agent.is_some();
                         let msg = bridge.message.clone();
-                        let (pid3, mm) = (pid2.clone(), m.clone());
-                        item(
-                            ui,
-                            IconName::MessageSquare,
+                        let (pid3, agent_name, mm) = (
+                            pid.clone(),
+                            agent.clone().unwrap_or_default(),
+                            m.clone(),
+                        );
+                        (
                             if is_agent {
                                 "Prompt agent…"
                             } else {
                                 "Send text to pane…"
                             },
-                            true,
-                            false,
                             Some(Box::new(move || {
                                 *msg.borrow_mut() = Some((pid3, is_agent, agent_name, mm));
-                            })),
-                        );
-                        // Details… — docks `agent-details:{pane}` in the
-                        // right panel (issue #922).
-                        item(
-                            ui,
-                            IconName::Info,
-                            "Details…",
-                            true,
-                            false,
-                            Some(open_surface(RightPanelSurface::agent_details(&pid2))),
-                        );
+                            }) as Box<dyn FnOnce()>),
+                        )
                     }
-                }
+                    None => ("Send text to pane…", None),
+                };
+                item(
+                    ui,
+                    IconName::MessageSquare,
+                    msg_label,
+                    pane_enabled,
+                    false,
+                    msg_click,
+                );
+                // Details… — docks `agent-details:{pane}` in the
+                // right panel (issue #922).
+                item(
+                    ui,
+                    IconName::Info,
+                    "Details…",
+                    pane_enabled,
+                    false,
+                    pane_ctx
+                        .as_ref()
+                        .map(|(pid, _, _)| open_surface(RightPanelSurface::agent_details(pid))),
+                );
                 sep(ui);
                 // Docked surfaces — canonical ⋯ order (note it differs
                 // from the "+" menu: scripts/worktrees/projects swap,
@@ -2993,12 +3023,11 @@ fn right_panel(
         .find(|s| Some(s.id().to_string()) == active_id)
         .cloned();
     // `focusedPane` — the pane scope for `git`/`agent-details`/
-    // `checkpoints` add actions (canonical `RightPanel` resolves it
-    // from the layout's focused pane, falling back to the view model).
-    let focused_pane_id = derive_workspace(snapshot, workspace_id)
-        .focused_pane
-        .and_then(|p| p.pane_id.clone())
-        .or_else(|| snapshot.and_then(|s| s.focused_pane_id.clone()));
+    // `checkpoints` add actions (canonical `RightPanel` resolves the
+    // layout-focused pane across all snapshot panes, then the view
+    // model's `focusedPane`; no `snapshot.focused_pane_id` fallback).
+    let focused_pane_id = panel_focused_pane(snapshot, workspace_id)
+        .and_then(|p| p.pane_id.clone());
 
     ui.column()
         .w(panel.panel_width)

@@ -206,12 +206,30 @@ simplified renderings are not a reference.
     chevrons, tab drag-reorder and horizontal scrolling remain open —
     cpui `ui.scroll` is vertical-only (recorded diff, same class as
     the workspace TabStrip).
+  - Workspace-header ⋯ menu parity pass (review findings, fixes
+    landed in the working tree): "Focus next pane" now resolves
+    `nextPaneInReadingOrder(tabPanes, layout, focusedPane)` and calls
+    `pane.focus` (canonical `WorkspaceHeader.tsx` `focusNextPane`)
+    instead of `pane.focus_direction {"right"}`; pane-scoped rows
+    (Rename pane / Prompt agent… / Details…) render disabled rather
+    than hidden when no pane is focused (`disabled={!focusedPane}`);
+    "Close pane" drops the destructive/red styling (canonical renders
+    it plain). Residual nit: the agent check uses
+    `agent.is_some()` where canonical `focusedPane?.agent` is a
+    truthiness test — an empty-string agent still picks "Prompt
+    agent…" (edge case, recorded). Pane-scoped target resolution for
+    the panel "+" menu / panel scope still prefers
+    `derive_workspace().focused_pane` → `snapshot.focused_pane_id`,
+    while canonical prefers `snapshot.panes.find(layout.focused_pane_id)`
+    across all panes before `view.focusedPane` — divergent only when
+    `layout.focused_pane_id` names a pane outside `tab_panes`
+    (transient layout lag); recorded as an open parity edge.
 
 Still open per §1: §1.3 connection
 note + context menus/dialogs/drag + live organize map; §1.4
 `ContextCardTrigger` + rename/drag + ⋯ surface-row → surface-content
-wiring (agent-details wired; other kinds still pending placeholders); §1.5 pane drag-swap + `WorkspaceContextCard` + ⌘⌥Arrow chord
-verify; §1.6 store parity + resize-handle a11y verified + overflow
+wiring (agent-details wired; other kinds still pending placeholders); §1.5 pane drag-swap + `WorkspaceContextCard`;
+⌘⌥Arrow chord verified (`pane_focus_chord` + all canonical guards). §1.6 store parity + resize-handle a11y verified + overflow
 chevrons + pane-scoped disabled states.
 
 ### Blocker found — `ui.custom`/`App::paint` never composites on the real window (2026-12-04)
@@ -366,7 +384,7 @@ polish.
 | Pane drag-swap (`pane.swap`) | absent | recorded gap (no pointer-drag DnD) |
 | `WorkspaceContextCard` overlay for focused agent pane | absent | L3 composite — record |
 | `PaneMessageDialog` / `PaneCopyDialog` | both ported — `PaneMessageDialog` (agent.prompt / pane.send_text+send_keys, Cmd+Enter); `PaneCopyDialog` in `pane_copy.rs` (transcript+scrollback+agent.read candidates, clean-copy, persisted patterns) | implemented |
-| ⌘/Ctrl+Alt+Arrow `pane.focus_direction` chord | `focused_pane()` exists in shell; chord wiring in shortcuts | verify |
+| ⌘/Ctrl+Alt+Arrow `pane.focus_direction` chord | `pane_focus_chord` in `shortcuts.rs` mirrors the platform predicate (mac `cmd&&!ctrl&&!alt`, else `ctrl&&alt&&!cmd`), all four directions → `pane.focus_direction`; guards for palette-open, popup focus (`focus_in_popup` = dialog/menu), editable target, terminal exemption all wired in `product_app.rs` | implemented — `isComposing` residual documented (modified IME keystroke could match, same exposure as DOM) |
 
 ### 1.6 Right panel (`RightPanel` + `rightPanelStore`)
 
