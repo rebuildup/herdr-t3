@@ -856,12 +856,22 @@ impl SurfaceDataHost {
             // the id suffix matches a listed session.
             0 => {
                 let state = self.sessions.state(machine);
-                let ready = matches!(
-                    state.map(|s| &s.status),
-                    Some(SessionsMachineStatus::Ready { .. })
-                );
+                // `Ready` precedes the first `list` rows — wait for a
+                // resolved round-trip (`list_loaded`) before picking.
+                let ready = state.is_some_and(|s| {
+                    s.list_loaded
+                        && matches!(s.status, SessionsMachineStatus::Ready { .. })
+                });
                 if !ready {
                     self.drive_wait_or_bust(scope, machine, "list-not-ready", 1800);
+                    return;
+                }
+                if let Some(err) = state.and_then(|s| s.list_error.as_ref()) {
+                    self.drive_finish(
+                        scope,
+                        machine,
+                        &format!("list-error:{}", err.summary),
+                    );
                     return;
                 }
                 let target = state.and_then(|s| {
@@ -901,7 +911,6 @@ impl SurfaceDataHost {
                                 SESSIONS_PLUGIN_ID,
                                 "observe",
                                 vec![
-                                    "observe".to_string(),
                                     session_id,
                                     "--runtime".to_string(),
                                     "cpui-drive".to_string(),
