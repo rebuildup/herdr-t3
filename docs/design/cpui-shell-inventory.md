@@ -130,10 +130,33 @@ simplified renderings are not a reference.
     `link_probe_debounces` passed on rerun), `./scripts/ci.sh` green
     after restoring the L1b ledger verdict keyword.
 
+- 2026-12-04 (later still) — `agent-details` surface content wired:
+  - `SurfaceDataHost::ensure_agent_details` ports `usePaneDiagnostics`
+    (issue #390 hook behind #922 surface): whitelisted
+    `pane.process_info {pane_id}` always, `agent.explain {target}` +
+    `agent.read {target, lines:30, format:text, strip_ansi:true}` only
+    for agent panes (`Boolean(pane?.agent)`); once per
+    `(machine, paneId, isAgent)` signature, dep-flip resets every slot
+    like the effect cleanup, and a pane leaving the snapshot resets
+    the entry (`paneId === null` arm) so reopen refetches.
+  - `agent_details_surface` in `shell.rs` renders the canonical
+    `AgentDetailsSurface` tree: `SurfaceEmpty` "Pane unavailable" for a
+    closed pane; `p-3 gap-3` scroll column; `AgentStatusBadge` +
+    "{Label} pane details" header; `Details` section (machine,
+    workspace, tab, pane, terminal, title fallback chain
+    `terminal_title_stripped ?? terminal_title ?? title`, label,
+    agent, agent name, cwd, foreground cwd, agent session, scroll,
+    state/completion seq, revision); `Process` section
+    (`process info unavailable: …` / `SurfaceLoadingRows` /
+    shell pid + tty + `PaneProcessRow` rows); `Agent state` section
+    for agent panes only (filtered `agent.explain` scalar entries +
+    `agent.read` `<pre>` block with truncated marker).
+  - Verified: `cargo check`/`cargo test -p ui-cpui` green (247 tests).
+
 Still open per §1: §1.1 `SidebarControl` trigger; §1.3 connection
 note + context menus/dialogs/drag + live organize map; §1.4
 `ContextCardTrigger` + rename/drag + ⋯ surface-row → surface-content
-wiring; §1.5 pane drag-swap + `WorkspaceContextCard` + ⌘⌥Arrow chord
+wiring (agent-details wired; other kinds still pending placeholders); §1.5 pane drag-swap + `WorkspaceContextCard` + ⌘⌥Arrow chord
 verify; §1.6 store parity verify + overflow chevrons + pane-scoped
 disabled states + resize-handle aria semantics; §2.6 Electron↔CPUI
 same-state comparison re-run against the new interaction layer.

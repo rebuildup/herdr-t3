@@ -14,9 +14,9 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use cpui::{CursorIcon, IconName, Key, Ui};
-use protocol_codec::{SessionSnapshot, TabInfo};
-use serde_json::Number;
+use cpui::{CursorIcon, IconName, Key, Sizing, Ui};
+use protocol_codec::{AgentInfo, PaneInfo, SessionSnapshot, TabInfo};
+use serde_json::{Number, Value};
 use state_projections::notices::{AttentionTracker, NoticeStore};
 use state_projections::{derive_workspace, pane_canvas_view, pane_title, workspace_title};
 
@@ -693,12 +693,29 @@ impl ShellView {
         // sequential (NLL).
         let pane_menu_anchor = panel.cx.pane_menu.borrow().clone();
         if let Some(anchor) = pane_menu_anchor {
-            pane_actions_menu(ui, bridge, &machine, snapshot, route_workspace.as_deref(), anchor, &mut panel.cx);
+            pane_actions_menu(
+                ui,
+                bridge,
+                &machine,
+                snapshot,
+                route_workspace.as_deref(),
+                anchor,
+                &mut panel.cx,
+            );
         }
         // Tab context menu — same transient-state channel, anchored at
         // the right-clicked pill.
         if let Some((anchor, tab_id)) = panel.cx.tab_menu.clone() {
-            tab_context_menu(ui, bridge, &machine, snapshot, route_workspace.as_deref(), anchor, &tab_id, &mut panel.cx);
+            tab_context_menu(
+                ui,
+                bridge,
+                &machine,
+                snapshot,
+                route_workspace.as_deref(),
+                anchor,
+                &tab_id,
+                &mut panel.cx,
+            );
         }
         // Right-panel "+" add-surface menu — anchored below the trigger
         // inside the panel tab bar.
@@ -708,13 +725,7 @@ impl ShellView {
                 .focused_pane
                 .and_then(|p| p.pane_id.clone())
                 .or_else(|| snapshot.and_then(|s| s.focused_pane_id.clone()));
-            panel_add_menu(
-                ui,
-                panel,
-                &scope,
-                focused.as_deref(),
-                anchor,
-            );
+            panel_add_menu(ui, panel, &scope, focused.as_deref(), anchor);
         }
         // Pending surface opens recorded by menu items (⋯ surface list,
         // Details…, pane context menu) drain into the scope's store —
@@ -729,7 +740,17 @@ impl ShellView {
         // mutable borrow stays sequential for `host.activate` below.
         let ctx_menu_state = host.ctx_menu.borrow().clone();
         if let Some((anchor, pane_id)) = ctx_menu_state {
-            pane_context_menu(ui, bridge, &machine, snapshot, route_workspace.as_deref(), anchor, &pane_id, host.ctx_menu.clone(), host.pending_activate.clone());
+            pane_context_menu(
+                ui,
+                bridge,
+                &machine,
+                snapshot,
+                route_workspace.as_deref(),
+                anchor,
+                &pane_id,
+                host.ctx_menu.clone(),
+                host.pending_activate.clone(),
+            );
         }
         let pending_act = host.pending_activate.borrow_mut().take();
         if let Some((pm, pid)) = pending_act {
@@ -763,10 +784,8 @@ impl ShellView {
                 .and_then(|p| p.agent.clone())
                 .map(|a| !a.is_empty())
                 .unwrap_or(false);
-            let (start, end) =
-                crate::pane_copy::patterns_from_storage(panel.store.storage());
-            let session =
-                crate::pane_copy::open(bridge, host, &cm, &pid, is_agent, start, end);
+            let (start, end) = crate::pane_copy::patterns_from_storage(panel.store.storage());
+            let session = crate::pane_copy::open(bridge, host, &cm, &pid, is_agent, start, end);
             *bridge.copy_session.borrow_mut() = Some(session);
         }
         // `persistPatterns` — pattern edits write through once per
@@ -774,10 +793,7 @@ impl ShellView {
         {
             let mut guard = bridge.copy_session.borrow_mut();
             if let Some(session) = guard.as_mut() {
-                crate::pane_copy::persist_patterns(
-                    panel.store.storage_mut(),
-                    &mut session.dialog,
-                );
+                crate::pane_copy::persist_patterns(panel.store.storage_mut(), &mut session.dialog);
             }
         }
         if bridge.copy_session.borrow().is_some() {
@@ -920,10 +936,7 @@ fn surface_icon(kind: &str) -> IconName {
 /// `surfaceTitle` in `RightPanel.tsx` — pane-scoped surfaces
 /// (`git`, `agent-details`) suffix the pane's `paneTitle`, falling
 /// back to the raw pane id when the pane is not in the snapshot.
-fn surface_tab_title(
-    surface: &RightPanelSurface,
-    snapshot: Option<&SessionSnapshot>,
-) -> String {
+fn surface_tab_title(surface: &RightPanelSurface, snapshot: Option<&SessionSnapshot>) -> String {
     let title = surface.title();
     if !matches!(surface.kind(), "git" | "agent-details") {
         return title.to_string();
@@ -1233,7 +1246,16 @@ fn workspace_header(
                                 // WindowRestore are the closest window-
                                 // zoom glyphs (zoomed → restore).
                                 let zoomed_now = view.layout.and_then(|l| l.zoomed) == Some(true);
-                                icon(ui, if zoomed_now { IconName::WindowRestore } else { IconName::WindowMaximize }, 14.0, sec_fg);
+                                icon(
+                                    ui,
+                                    if zoomed_now {
+                                        IconName::WindowRestore
+                                    } else {
+                                        IconName::WindowMaximize
+                                    },
+                                    14.0,
+                                    sec_fg,
+                                );
                                 if win_w >= 640.0 {
                                     ui.text("Zoomed").text_size(12.0).text_color(sec_fg);
                                 }
@@ -1338,11 +1360,7 @@ fn pane_actions_menu(
     // the first press anywhere off the panel and closes the dropdown —
     // the canonical `DropdownMenu` light-dismiss behavior.
     ui.overlay(cpui::Place::Fill).children(|ui| {
-        let (_, r) = ui
-            .column()
-            .w_fill()
-            .h_fill()
-            .children_with_response(|_| {});
+        let (_, r) = ui.column().w_fill().h_fill().children_with_response(|_| {});
         if r.clicked() {
             *cx.pane_menu.borrow_mut() = None;
         }
@@ -1364,11 +1382,11 @@ fn pane_actions_menu(
                 // Canonical `DropdownMenuItem` row: 14px muted icon +
                 // 13px label, `min-h-7 px-2`, hover `bg-accent`.
                 let item = |ui: &mut Ui<'_>,
-                                icon_name: IconName,
-                                label: &str,
-                                enabled: bool,
-                                destructive: bool,
-                                on_click: Option<Box<dyn FnOnce()>>| {
+                            icon_name: IconName,
+                            label: &str,
+                            enabled: bool,
+                            destructive: bool,
+                            on_click: Option<Box<dyn FnOnce()>>| {
                     let (_, r) = ui
                         .row()
                         .min_h(28.0)
@@ -1383,7 +1401,11 @@ fn pane_actions_menu(
                             icon(ui, icon_name, 14.0, t.muted_foreground);
                             ui.text(label.to_string())
                                 .text_size(13.0)
-                                .text_color(if destructive { t.destructive } else { t.foreground });
+                                .text_color(if destructive {
+                                    t.destructive
+                                } else {
+                                    t.foreground
+                                });
                         });
                     if enabled && r.hovered() {
                         ui.set_cursor(CursorIcon::Pointer);
@@ -1428,50 +1450,129 @@ fn pane_actions_menu(
                 // Canonical ⋯ order (WorkspaceHeader.tsx): pane ops,
                 // rename/message/details, then the docked surfaces,
                 // then Close tab.
-                item(ui, IconName::Compare, "Split right", focused.is_some(), false,
-                    Some(rpc("pane.split", serde_json::json!({"direction":"right","target_pane_id":fid,"focus":true}))));
-                item(ui, IconName::SingleColumn, "Split down", focused.is_some(), false,
-                    Some(rpc("pane.split", serde_json::json!({"direction":"down","target_pane_id":fid,"focus":true}))));
+                item(
+                    ui,
+                    IconName::Compare,
+                    "Split right",
+                    focused.is_some(),
+                    false,
+                    Some(rpc(
+                        "pane.split",
+                        serde_json::json!({"direction":"right","target_pane_id":fid,"focus":true}),
+                    )),
+                );
+                item(
+                    ui,
+                    IconName::SingleColumn,
+                    "Split down",
+                    focused.is_some(),
+                    false,
+                    Some(rpc(
+                        "pane.split",
+                        serde_json::json!({"direction":"down","target_pane_id":fid,"focus":true}),
+                    )),
+                );
                 sep(ui);
-                item(ui, IconName::ArrowLeftRight, "Swap pane", focused.is_some() && pane_count >= 2, false,
-                    Some(rpc("pane.swap", serde_json::json!({"pane_id":fid,"direction":"right"}))));
-                item(ui, IconName::Locate, "Focus next pane", pane_count >= 2, false,
-                    Some(rpc("pane.focus_direction", serde_json::json!({"pane_id":fid,"direction":"right"}))));
-                item(ui, IconName::Close, "Close pane", focused.is_some(), true,
-                    Some(rpc("pane.close", serde_json::json!({"pane_id":fid}))));
+                item(
+                    ui,
+                    IconName::ArrowLeftRight,
+                    "Swap pane",
+                    focused.is_some() && pane_count >= 2,
+                    false,
+                    Some(rpc(
+                        "pane.swap",
+                        serde_json::json!({"pane_id":fid,"direction":"right"}),
+                    )),
+                );
+                item(
+                    ui,
+                    IconName::Locate,
+                    "Focus next pane",
+                    pane_count >= 2,
+                    false,
+                    Some(rpc(
+                        "pane.focus_direction",
+                        serde_json::json!({"pane_id":fid,"direction":"right"}),
+                    )),
+                );
+                item(
+                    ui,
+                    IconName::Close,
+                    "Close pane",
+                    focused.is_some(),
+                    true,
+                    Some(rpc("pane.close", serde_json::json!({"pane_id":fid}))),
+                );
                 sep(ui);
-                item(ui, if zoomed { IconName::WindowRestore } else { IconName::WindowMaximize },
-                    if zoomed { "Unzoom" } else { "Zoom" }, focused.is_some(), false,
-                    Some(rpc("pane.zoom", serde_json::json!({"pane_id":fid}))));
+                item(
+                    ui,
+                    if zoomed {
+                        IconName::WindowRestore
+                    } else {
+                        IconName::WindowMaximize
+                    },
+                    if zoomed { "Unzoom" } else { "Zoom" },
+                    focused.is_some(),
+                    false,
+                    Some(rpc("pane.zoom", serde_json::json!({"pane_id":fid}))),
+                );
                 // Rename tab/pane — canonical `WorkspaceHeader` ⋯ items;
                 // open the shared `RenameDialog` via `bridge.rename`.
                 let tab_target = view.active_tab.and_then(|t| {
-                    t.tab_id.clone().map(|id| (id, t.label.clone().unwrap_or_default()))
+                    t.tab_id
+                        .clone()
+                        .map(|id| (id, t.label.clone().unwrap_or_default()))
                 });
                 if let Some((tid2, tlab)) = tab_target.clone() {
-                    item(ui, IconName::PenTool, "Rename tab", true, false,
-                        Some(rename("tab", tid2, tlab)));
+                    item(
+                        ui,
+                        IconName::PenTool,
+                        "Rename tab",
+                        true,
+                        false,
+                        Some(rename("tab", tid2, tlab)),
+                    );
                 }
                 if let Some(p) = view.focused_pane {
                     if let Some(pid2) = p.pane_id.clone() {
-                        item(ui, IconName::PenTool, "Rename pane", true, false,
-                            Some(rename("pane", pid2.clone(), pane_title(p))));
+                        item(
+                            ui,
+                            IconName::PenTool,
+                            "Rename pane",
+                            true,
+                            false,
+                            Some(rename("pane", pid2.clone(), pane_title(p))),
+                        );
                         // Prompt agent…/Send text to pane… — opens the
                         // shared `PaneMessageDialog` via `bridge.message`.
                         let is_agent = p.agent.is_some();
                         let agent_name = p.agent.clone().unwrap_or_default();
                         let msg = bridge.message.clone();
                         let (pid3, mm) = (pid2.clone(), m.clone());
-                        item(ui, IconName::MessageSquare,
-                            if is_agent { "Prompt agent…" } else { "Send text to pane…" },
-                            true, false,
+                        item(
+                            ui,
+                            IconName::MessageSquare,
+                            if is_agent {
+                                "Prompt agent…"
+                            } else {
+                                "Send text to pane…"
+                            },
+                            true,
+                            false,
                             Some(Box::new(move || {
                                 *msg.borrow_mut() = Some((pid3, is_agent, agent_name, mm));
-                            })));
+                            })),
+                        );
                         // Details… — docks `agent-details:{pane}` in the
                         // right panel (issue #922).
-                        item(ui, IconName::Info, "Details…", true, false,
-                            Some(open_surface(RightPanelSurface::agent_details(&pid2))));
+                        item(
+                            ui,
+                            IconName::Info,
+                            "Details…",
+                            true,
+                            false,
+                            Some(open_surface(RightPanelSurface::agent_details(&pid2))),
+                        );
                     }
                 }
                 sep(ui);
@@ -1479,13 +1580,29 @@ fn pane_actions_menu(
                 // from the "+" menu: scripts/worktrees/projects swap,
                 // checkpoints follows projects).
                 for (kind, surface, enabled) in [
-                    ("git", focused.as_deref().map(RightPanelSurface::git), focused.is_some()),
+                    (
+                        "git",
+                        focused.as_deref().map(RightPanelSurface::git),
+                        focused.is_some(),
+                    ),
                     ("scripts", RightPanelSurface::for_kind("scripts"), true),
                     ("worktrees", RightPanelSurface::for_kind("worktrees"), true),
                     ("projects", RightPanelSurface::for_kind("projects"), true),
-                    ("checkpoints", Some(RightPanelSurface::checkpoints(focused.as_deref())), true),
-                    ("automations", RightPanelSurface::for_kind("automations"), true),
-                    ("conversations", RightPanelSurface::for_kind("conversations"), true),
+                    (
+                        "checkpoints",
+                        Some(RightPanelSurface::checkpoints(focused.as_deref())),
+                        true,
+                    ),
+                    (
+                        "automations",
+                        RightPanelSurface::for_kind("automations"),
+                        true,
+                    ),
+                    (
+                        "conversations",
+                        RightPanelSurface::for_kind("conversations"),
+                        true,
+                    ),
                     ("usage", RightPanelSurface::for_kind("usage"), true),
                     ("artifacts", RightPanelSurface::for_kind("artifacts"), true),
                     ("handoffs", RightPanelSurface::for_kind("handoffs"), true),
@@ -1497,15 +1614,27 @@ fn pane_actions_menu(
                     ("mcp", RightPanelSurface::for_kind("mcp"), true),
                 ] {
                     if let Some(surface) = surface {
-                        item(ui, surface_icon(kind), surface.title(), enabled, false,
-                            Some(open_surface(surface)));
+                        item(
+                            ui,
+                            surface_icon(kind),
+                            surface.title(),
+                            enabled,
+                            false,
+                            Some(open_surface(surface)),
+                        );
                     }
                 }
                 // Close tab — canonical last item directly after MCP
                 // (no separator upstream), `tab.close` RPC.
                 if let Some((tid3, _)) = tab_target {
-                    item(ui, IconName::Close, "Close tab", true, false,
-                        Some(rpc("tab.close", serde_json::json!({"tab_id":tid3}))));
+                    item(
+                        ui,
+                        IconName::Close,
+                        "Close tab",
+                        true,
+                        false,
+                        Some(rpc("tab.close", serde_json::json!({"tab_id":tid3}))),
+                    );
                 }
             });
     });
@@ -1560,35 +1689,40 @@ fn tab_context_menu(
             .bg(t.popover)
             .p(4.0)
             .children(|ui| {
-                let mut item = |ui: &mut Ui<'_>,
-                                label: &str,
-                                enabled: bool,
-                                destructive: bool,
-                                on_click: Option<Box<dyn FnOnce()>>| {
-                    let (_, r) = ui
-                        .row()
-                        .min_h(28.0)
-                        .w_fill()
-                        .px(8.0)
-                        .items_center()
-                        .rounded(4.0)
-                        .when(enabled, |x| x.hover(|s| s.bg(t.muted)))
-                        .when(!enabled, |x| x.opacity(0.5))
-                        .children_with_response(|ui| {
-                            ui.text(label.to_string())
-                                .text_size(13.0)
-                                .text_color(if destructive { t.destructive } else { t.foreground });
-                        });
-                    if enabled && r.hovered() {
-                        ui.set_cursor(CursorIcon::Pointer);
-                    }
-                    if enabled && r.clicked() {
-                        if let Some(f) = on_click {
-                            f();
+                let mut item =
+                    |ui: &mut Ui<'_>,
+                     label: &str,
+                     enabled: bool,
+                     destructive: bool,
+                     on_click: Option<Box<dyn FnOnce()>>| {
+                        let (_, r) = ui
+                            .row()
+                            .min_h(28.0)
+                            .w_fill()
+                            .px(8.0)
+                            .items_center()
+                            .rounded(4.0)
+                            .when(enabled, |x| x.hover(|s| s.bg(t.muted)))
+                            .when(!enabled, |x| x.opacity(0.5))
+                            .children_with_response(|ui| {
+                                ui.text(label.to_string()).text_size(13.0).text_color(
+                                    if destructive {
+                                        t.destructive
+                                    } else {
+                                        t.foreground
+                                    },
+                                );
+                            });
+                        if enabled && r.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
                         }
-                        cx.tab_menu = None;
-                    }
-                };
+                        if enabled && r.clicked() {
+                            if let Some(f) = on_click {
+                                f();
+                            }
+                            cx.tab_menu = None;
+                        }
+                    };
                 let rpc = |method: &str, params: serde_json::Value| {
                     let (m, method, params) = (m.clone(), method.to_string(), params);
                     Box::new(move || {
@@ -1683,9 +1817,9 @@ fn pane_context_menu(
             .children(|ui| {
                 let cm2 = ctx_menu.clone();
                 let item = |ui: &mut Ui<'_>,
-                                label: &str,
-                                destructive: bool,
-                                on_click: Option<Box<dyn FnOnce()>>| {
+                            label: &str,
+                            destructive: bool,
+                            on_click: Option<Box<dyn FnOnce()>>| {
                     let (_, r) = ui
                         .row()
                         .min_h(28.0)
@@ -1697,7 +1831,11 @@ fn pane_context_menu(
                         .children_with_response(|ui| {
                             ui.text(label.to_string())
                                 .text_size(13.0)
-                                .text_color(if destructive { t.destructive } else { t.foreground });
+                                .text_color(if destructive {
+                                    t.destructive
+                                } else {
+                                    t.foreground
+                                });
                         });
                     if r.hovered() {
                         ui.set_cursor(CursorIcon::Pointer);
@@ -1725,11 +1863,13 @@ fn pane_context_menu(
                     }))
                 });
                 item(ui, "Split right", true, {
-                    let p = serde_json::json!({"direction":"right","target_pane_id":pid,"focus":true});
+                    let p =
+                        serde_json::json!({"direction":"right","target_pane_id":pid,"focus":true});
                     Some(rpc("pane.split", p))
                 });
                 item(ui, "Split down", true, {
-                    let p = serde_json::json!({"direction":"down","target_pane_id":pid,"focus":true});
+                    let p =
+                        serde_json::json!({"direction":"down","target_pane_id":pid,"focus":true});
                     Some(rpc("pane.split", p))
                 });
                 ui.column().h(9.0).w_fill().justify_center().children(|ui| {
@@ -1838,7 +1978,10 @@ fn rename_dialog(
                             cancelled = true;
                         }
                         ui.row().justify_end().gap(8.0).children(|ui| {
-                            let mut btn = |ui: &mut Ui<'_>, label: &str, primary: bool, act: &str| {
+                            let mut btn = |ui: &mut Ui<'_>,
+                                           label: &str,
+                                           primary: bool,
+                                           act: &str| {
                                 let (_, r) = ui
                                     .row()
                                     .h(30.0)
@@ -1846,17 +1989,27 @@ fn rename_dialog(
                                     .items_center()
                                     .rounded(6.0)
                                     .when(primary, |x| x.bg(t.primary).hover(|s| s.bg(t.primary)))
-                                    .when(!primary, |x| x.border(1.0, t.border).hover(|s| s.bg(t.muted)))
+                                    .when(!primary, |x| {
+                                        x.border(1.0, t.border).hover(|s| s.bg(t.muted))
+                                    })
                                     .children_with_response(|ui| {
-                                        ui.text(label.to_string())
-                                            .text_size(13.0)
-                                            .text_color(if primary { t.primary_foreground } else { t.foreground });
+                                        ui.text(label.to_string()).text_size(13.0).text_color(
+                                            if primary {
+                                                t.primary_foreground
+                                            } else {
+                                                t.foreground
+                                            },
+                                        );
                                     });
                                 if r.hovered() {
                                     ui.set_cursor(CursorIcon::Pointer);
                                 }
                                 if r.clicked() {
-                                    if act == "save" { submitted = true; } else { cancelled = true; }
+                                    if act == "save" {
+                                        submitted = true;
+                                    } else {
+                                        cancelled = true;
+                                    }
                                 }
                             };
                             btn(ui, "Cancel", false, "cancel");
@@ -1894,7 +2047,11 @@ fn pane_message_dialog(
     machine: &str,
 ) {
     let t = crate::tokens::tokens(ui.theme().is_dark());
-    let title = if is_agent { "Prompt agent" } else { "Send text" };
+    let title = if is_agent {
+        "Prompt agent"
+    } else {
+        "Send text"
+    };
     let desc = if is_agent {
         format!("Submitted through agent.prompt to {agent} in {pane_id}.")
     } else {
@@ -1927,7 +2084,10 @@ fn pane_message_dialog(
                     .p(16.0)
                     .gap(10.0)
                     .children(|ui| {
-                        ui.text(title).text_size(15.0).font_medium().text_color(t.foreground);
+                        ui.text(title)
+                            .text_size(15.0)
+                            .font_medium()
+                            .text_color(t.foreground);
                         ui.text(desc).text_size(12.0).text_color(t.muted_foreground);
                         // Editable draft via message_text RefCell — same
                         // scoped borrow_mut + drop pattern as
@@ -1952,29 +2112,41 @@ fn pane_message_dialog(
                             cancelled = true;
                         }
                         ui.row().justify_end().gap(8.0).children(|ui| {
-                            let mut btn = |ui: &mut Ui<'_>, label: &str, primary: bool, is_send: bool| {
-                                let enabled = !is_send || !bridge.message_text.borrow().trim().is_empty();
-                                let (_, r) = ui
-                                    .row()
-                                    .h(30.0)
-                                    .px(12.0)
-                                    .items_center()
-                                    .rounded(6.0)
-                                    .when(primary, |x| x.bg(t.primary))
-                                    .when(!primary, |x| x.border(1.0, t.border).hover(|s| s.bg(t.muted)))
-                                    .when(!enabled, |x| x.opacity(0.5))
-                                    .children_with_response(|ui| {
-                                        ui.text(label.to_string())
-                                            .text_size(13.0)
-                                            .text_color(if primary { t.primary_foreground } else { t.foreground });
-                                    });
-                                if enabled && r.hovered() {
-                                    ui.set_cursor(CursorIcon::Pointer);
-                                }
-                                if enabled && r.clicked() {
-                                    if is_send { sent = true; } else { cancelled = true; }
-                                }
-                            };
+                            let mut btn =
+                                |ui: &mut Ui<'_>, label: &str, primary: bool, is_send: bool| {
+                                    let enabled =
+                                        !is_send || !bridge.message_text.borrow().trim().is_empty();
+                                    let (_, r) = ui
+                                        .row()
+                                        .h(30.0)
+                                        .px(12.0)
+                                        .items_center()
+                                        .rounded(6.0)
+                                        .when(primary, |x| x.bg(t.primary))
+                                        .when(!primary, |x| {
+                                            x.border(1.0, t.border).hover(|s| s.bg(t.muted))
+                                        })
+                                        .when(!enabled, |x| x.opacity(0.5))
+                                        .children_with_response(|ui| {
+                                            ui.text(label.to_string()).text_size(13.0).text_color(
+                                                if primary {
+                                                    t.primary_foreground
+                                                } else {
+                                                    t.foreground
+                                                },
+                                            );
+                                        });
+                                    if enabled && r.hovered() {
+                                        ui.set_cursor(CursorIcon::Pointer);
+                                    }
+                                    if enabled && r.clicked() {
+                                        if is_send {
+                                            sent = true;
+                                        } else {
+                                            cancelled = true;
+                                        }
+                                    }
+                                };
                             btn(ui, "Cancel", false, false);
                             btn(ui, send_label, true, true);
                         });
@@ -1987,13 +2159,22 @@ fn pane_message_dialog(
                     let value = bridge.message_text.borrow().trim().to_string();
                     if !value.is_empty() {
                         if is_agent {
-                            let _ = bridge.rpc(&m, "agent.prompt",
-                                serde_json::json!({"target": pid, "text": value}));
+                            let _ = bridge.rpc(
+                                &m,
+                                "agent.prompt",
+                                serde_json::json!({"target": pid, "text": value}),
+                            );
                         } else {
-                            let _ = bridge.rpc(&m, "pane.send_text",
-                                serde_json::json!({"pane_id": pid, "text": value}));
-                            let _ = bridge.rpc(&m, "pane.send_keys",
-                                serde_json::json!({"pane_id": pid, "keys": ["enter"]}));
+                            let _ = bridge.rpc(
+                                &m,
+                                "pane.send_text",
+                                serde_json::json!({"pane_id": pid, "text": value}),
+                            );
+                            let _ = bridge.rpc(
+                                &m,
+                                "pane.send_keys",
+                                serde_json::json!({"pane_id": pid, "keys": ["enter"]}),
+                            );
                         }
                     }
                     close(bridge);
@@ -2901,11 +3082,7 @@ fn right_panel(
                     }
                     if add.clicked() {
                         let mut pm = panel.cx.panel_add_menu.borrow_mut();
-                        *pm = if pm.is_some() {
-                            None
-                        } else {
-                            Some(add.rect())
-                        };
+                        *pm = if pm.is_some() { None } else { Some(add.rect()) };
                     }
                     // "Hide panel" — `setPanelOpen(scope, false)` keeps
                     // surfaces for reopen.
@@ -2947,6 +3124,38 @@ fn right_panel(
                 match surface.kind() {
                     "machines" => panel.data.ensure_machines(bridge, machine, pump_now),
                     "sessions" => panel.data.ensure_sessions(bridge, machine, pump_now),
+                    // `usePaneDiagnostics` mount effect — fires once
+                    // per (machine, paneId, isAgent) signature; only
+                    // when the pane resolves in the snapshot (the
+                    // canonical `paneId === null` early return).
+                    "agent-details" => {
+                        if let Some(pane_id) = surface.pane_id() {
+                            let pane = snapshot
+                                .and_then(|s| s.panes.as_ref())
+                                .and_then(|panes| {
+                                    panes.iter().find(|p| {
+                                        p.pane_id.as_deref() == Some(pane_id)
+                                    })
+                                });
+                            match pane {
+                                Some(p) => {
+                                    let is_agent = p
+                                        .agent
+                                        .as_ref()
+                                        .map(|a| !a.is_empty())
+                                        .unwrap_or(false);
+                                    panel.data.ensure_agent_details(
+                                        bridge, machine, pane_id, is_agent,
+                                    );
+                                }
+                                // `paneId === null` — the canonical
+                                // effect resets every slot.
+                                None => panel
+                                    .data
+                                    .reset_agent_details(machine, pane_id),
+                            }
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -2958,6 +3167,14 @@ fn right_panel(
                 .children(|ui| match active.as_ref().map(|s| s.kind()) {
                     Some("machines") => machines_surface(ui, panel, bridge, machine),
                     Some("sessions") => sessions_surface(ui, panel, bridge, machine, scope),
+                    Some("agent-details") => {
+                        let pane_id = active
+                            .as_ref()
+                            .and_then(|s| s.pane_id())
+                            .unwrap_or("")
+                            .to_string();
+                        agent_details_surface(ui, panel, bridge, machine, snapshot, &pane_id);
+                    }
                     Some(kind) => {
                         let title = active.as_ref().map(|s| s.title()).unwrap_or("Surface");
                         ui.column()
@@ -3061,7 +3278,10 @@ fn panel_empty_state(
     // Center the block when it fits; `ui.scroll` keeps the overflow
     // reachable on short windows (canonical `overflow-y-auto`).
     let avail_h = (ui.window_size().1 - HEADER_HEIGHT - 1.0).max(0.0);
-    let content_h = 24.0 * 2.0 + 20.0 + 12.0 + actions.len() as f32 * 32.0
+    let content_h = 24.0 * 2.0
+        + 20.0
+        + 12.0
+        + actions.len() as f32 * 32.0
         + (actions.len().saturating_sub(1)) as f32 * 2.0;
     let top_pad = ((avail_h - content_h) / 2.0).max(24.0);
     ui.scroll().w_fill().h_fill().children(|ui| {
@@ -3071,31 +3291,19 @@ fn panel_empty_state(
             .pt(top_pad)
             .pb(HEADER_HEIGHT + 24.0)
             .children(|ui| {
-                    ui.column()
-                        .w(320.0)
-                        .gap(12.0)
-                        .children(|ui| {
-                            ui.text("Open a surface")
-                                .text_size(14.0)
-                                .font_medium()
-                                .text_color(theme.foreground);
-                            ui.column()
-                                .w_fill()
-                                .gap(2.0)
-                                .children(|ui| {
-                                    for action in &actions {
-                                        add_action_row(
-                                            ui,
-                                            &mut panel.store,
-                                            scope,
-                                            action,
-                                            false,
-                                        );
-                                    }
-                                });
-                        });
+                ui.column().w(320.0).gap(12.0).children(|ui| {
+                    ui.text("Open a surface")
+                        .text_size(14.0)
+                        .font_medium()
+                        .text_color(theme.foreground);
+                    ui.column().w_fill().gap(2.0).children(|ui| {
+                        for action in &actions {
+                            add_action_row(ui, &mut panel.store, scope, action, false);
+                        }
+                    });
                 });
-        });
+            });
+    });
 }
 
 /// The "+" add-surface `Menu`/`MenuPopup` (`align="start"`,
@@ -3164,6 +3372,459 @@ fn sessions_surface(
     panel.data.ensure_sessions(bridge, machine, now);
     let props = panel.data.sessions_props(bridge, machine, scope);
     crate::components::sessions_surface::render_fixture(ui, &props, &[], &mut panel.cx);
+}
+
+/* --------------------- agent-details surface (#922) -------------------- */
+
+/// `AgentDetailsSurface` — the docked "Agent details" tab: the
+/// `PaneDetailsDialog` field set as a persistent surface. `pane`/`agent`
+/// resolve live from the snapshot each render; diagnostics
+/// (`pane.process_info`/`agent.explain`/`agent.read`) come from the
+/// `usePaneDiagnostics` port in `SurfaceDataHost`. A closed pane
+/// degrades to the canonical `SurfaceEmpty`.
+fn agent_details_surface(
+    ui: &mut Ui<'_>,
+    panel: &mut PanelState,
+    _bridge: &BridgeHost,
+    machine: &str,
+    snapshot: Option<&SessionSnapshot>,
+    pane_id: &str,
+) {
+    use crate::components::overlay as ov;
+    let t = crate::tokens::tokens(ui.theme().is_dark());
+    let pane: Option<&PaneInfo> = snapshot
+        .and_then(|s| s.panes.as_ref())
+        .and_then(|panes| panes.iter().find(|p| p.pane_id.as_deref() == Some(pane_id)));
+    let agent: Option<&AgentInfo> = snapshot.and_then(|s| s.agents.as_ref()).and_then(|agents| {
+        agents
+            .iter()
+            .find(|a| a.pane_id.as_deref() == Some(pane_id))
+    });
+    let Some(pane) = pane else {
+        // `SurfaceEmpty` — centered, `px-5 py-8`, `max-w-72`.
+        ui.column()
+            .w_fill()
+            .h_fill()
+            .items_center()
+            .justify_center()
+            .px(20.0)
+            .py(32.0)
+            .children(|ui| {
+                ui.column().w(288.0).items_center().gap(4.0).children(|ui| {
+                    ov::text_medium(ui, "Pane unavailable", 14.0, t.foreground);
+                    ov::text(
+                        ui,
+                        "The pane this surface tracks is closed or no longer in the snapshot.",
+                        12.0,
+                        t.muted_foreground.alpha(0.7),
+                    );
+                });
+            });
+        return;
+    };
+    let is_agent = pane.agent.as_ref().map(|a| !a.is_empty()).unwrap_or(false);
+    let diag_key = crate::surface_data::agent_details_key(machine, pane_id);
+    // Clone the small diag view so `panel.cx` stays free for the
+    // identity icon render below.
+    let diag = panel
+        .data
+        .agent_details_diag(&diag_key)
+        .map(|d| AgentDetailsDiagView {
+            process_info: d.process_info.clone(),
+            process_error: d.process_error.clone(),
+            explain: d.explain.clone(),
+            recent_output: d.recent_output.clone(),
+            output_truncated: d.output_truncated,
+        });
+
+    // `overflow-y-auto p-3 gap-3` scroll column.
+    ui.scroll().w_fill().h_fill().children(|ui| {
+        ui.column().w_fill().gap(12.0).p(12.0).children(|ui| {
+            // Header — `AgentStatusBadge` + "{Label} pane details".
+            let status = pane.agent_status.clone().unwrap_or_default();
+            let (badge_label, badge_color) = match status.as_str() {
+                "working" => ("Working", t.primary),
+                "blocked" => ("Blocked", t.warning),
+                "done" => ("Done", t.success),
+                "idle" => ("Idle", t.muted_foreground),
+                _ => ("Unknown", t.muted_foreground),
+            };
+            let known = matches!(status.as_str(), "working" | "blocked" | "done" | "idle");
+            ui.row()
+                .w_fill()
+                .min_w(0.0)
+                .gap(8.0)
+                .items_center()
+                .children(|ui| {
+                    // `AgentStatusBadge` — `inline-flex gap-1 text-2xs`
+                    // status-colored label led by the sm identity.
+                    ui.row().items_center().gap(4.0).children(|ui| {
+                        let icon_props = serde_json::json!({
+                            "agent": pane.agent.clone().unwrap_or_default(),
+                            "status": status,
+                            "size": "sm",
+                        });
+                        crate::components::agent_status::render_identity(
+                            ui,
+                            &icon_props,
+                            &[],
+                            &mut panel.cx,
+                        );
+                        drop(
+                            ui.text(badge_label)
+                                .text_size(11.0)
+                                .text_color(badge_color)
+                                .truncate(),
+                        );
+                    });
+                    let heading = if known {
+                        format!("{badge_label} pane details")
+                    } else {
+                        "Pane details".to_string()
+                    };
+                    drop(
+                        ui.text(heading)
+                            .text_size(14.0)
+                            .font_medium()
+                            .text_color(t.foreground)
+                            .truncate(),
+                    );
+                });
+
+            // `SurfaceDetailsSection title="Details"` — first section,
+            // no top border.
+            ad_section(ui, "Details", true, |ui| {
+                ad_field(ui, "machine", Some(machine.to_string()));
+                ad_field(ui, "workspace", pane.workspace_id.clone());
+                ad_field(ui, "tab", pane.tab_id.clone());
+                ad_field(ui, "pane", pane.pane_id.clone());
+                ad_field(ui, "terminal", pane.terminal_id.clone());
+                ad_field(
+                    ui,
+                    "title",
+                    pane.terminal_title_stripped
+                        .clone()
+                        .or_else(|| pane.terminal_title.clone())
+                        .or_else(|| pane.title.clone()),
+                );
+                ad_field(ui, "label", pane.label.clone());
+                ad_field(ui, "agent", pane.agent.clone());
+                ad_field(
+                    ui,
+                    "agent name",
+                    agent
+                        .and_then(|a| a.name.clone())
+                        .or_else(|| pane.agent_session.as_ref().and_then(|s| s.value.clone())),
+                );
+                ad_field(ui, "cwd", pane.cwd.clone());
+                ad_field(ui, "foreground cwd", pane.foreground_cwd.clone());
+                ad_field(
+                    ui,
+                    "agent session",
+                    pane.agent_session.as_ref().map(|s| {
+                        format!(
+                            "{} {}",
+                            s.agent.clone().unwrap_or_default(),
+                            s.value.clone().unwrap_or_default()
+                        )
+                        .trim()
+                        .to_string()
+                    }),
+                );
+                ad_field(
+                    ui,
+                    "scroll",
+                    pane.scroll
+                        .as_ref()
+                        .and_then(|s| s.offset_from_bottom.as_ref())
+                        .map(|n| format!("{n} rows above bottom")),
+                );
+                ad_field(
+                    ui,
+                    "state seq",
+                    agent
+                        .and_then(|a| a.state_change_seq.as_ref())
+                        .map(|n| n.to_string()),
+                );
+                ad_field(
+                    ui,
+                    "completion seq",
+                    agent
+                        .and_then(|a| a.completion_seq.as_ref())
+                        .map(|n| n.to_string()),
+                );
+                ad_field(
+                    ui,
+                    "revision",
+                    pane.revision.as_ref().map(|n| n.to_string()),
+                );
+            });
+
+            // `SurfaceDetailsSection title="Process"`.
+            ad_section(ui, "Process", false, |ui| {
+                let Some(diag) = &diag else {
+                    // Diagnostics not yet ensured this frame — the
+                    // canonical loading arm until `process_info` lands.
+                    ad_loading_rows(ui, "Loading process info", 2);
+                    return;
+                };
+                if let Some(err) = &diag.process_error {
+                    ad_note(ui, &format!("process info unavailable: {err}"));
+                    return;
+                }
+                let Some(info) = &diag.process_info else {
+                    ad_loading_rows(ui, "Loading process info", 2);
+                    return;
+                };
+                ad_field(
+                    ui,
+                    "shell pid",
+                    info.get("shell_pid").and_then(number_string),
+                );
+                ad_field(
+                    ui,
+                    "tty",
+                    info.get("tty").and_then(Value::as_str).map(str::to_string),
+                );
+                if let Some(procs) = info.get("foreground_processes").and_then(Value::as_array) {
+                    for p in procs {
+                        ad_process_row(ui, p);
+                    }
+                }
+            });
+
+            // `Agent state` — agent panes only (`Boolean(pane?.agent)`).
+            if is_agent {
+                ad_section(ui, "Agent state", false, |ui| {
+                    // Canonical has no explain loading arm — `null`
+                    // and `[]` both render the empty note.
+                    let explain: &[(String, String)] = diag
+                        .as_ref()
+                        .map(|d| d.explain.as_slice())
+                        .unwrap_or(&[]);
+                    if explain.is_empty() {
+                        ad_note(ui, "no explanation available");
+                    } else {
+                        for (key, value) in explain {
+                            ad_field(ui, key, Some(value.clone()));
+                        }
+                    }
+                    if let Some((output, truncated)) = diag
+                        .as_ref()
+                        .and_then(|d| d.recent_output.as_ref().map(|o| (o, d.output_truncated)))
+                    {
+                        let mut text = output.clone();
+                        if truncated {
+                            text.push_str("\n… (truncated)");
+                        }
+                        // `<pre class="mt-1 …">` — the mt-1 is a 4px
+                        // lead-in above the bordered block.
+                        ui.column().w_fill().pt(4.0).children(|ui| {
+                            ui.column()
+                                .w_fill()
+                                .max_h(192.0)
+                                .rounded(6.0)
+                                .border(1.0, t.border)
+                                .bg(t.muted.alpha(0.4))
+                                .p(8.0)
+                                .children(|ui| {
+                                    ui.scroll().w_fill().max_h(176.0).children(|ui| {
+                                        drop(
+                                            ui.text(text)
+                                                .text_size(11.0)
+                                                .mono()
+                                                .text_color(t.foreground),
+                                        );
+                                    });
+                                });
+                        });
+                    }
+                });
+            }
+        });
+    });
+}
+
+/// Diagnostics snapshot the render pass needs — cloned out of
+/// `SurfaceDataHost` so `panel.cx` stays usable for the identity icon.
+struct AgentDetailsDiagView {
+    process_info: Option<Value>,
+    process_error: Option<String>,
+    explain: Vec<(String, String)>,
+    recent_output: Option<String>,
+    output_truncated: bool,
+}
+
+fn number_string(v: &Value) -> Option<String> {
+    v.as_number()
+        .map(|n| n.to_string())
+        .or_else(|| v.as_str().map(str::to_string))
+}
+
+/// `SurfaceDetailsSection` — `border-t border-border/60 pt-3` except
+/// the first (`first:border-t-0 first:pt-0`); the hairline is a 1px
+/// row per the `surface.rs` convention. Header is a `text-2xs
+/// font-medium text-muted-foreground` title in a `min-h-8` row.
+fn ad_section(ui: &mut Ui<'_>, title: &str, first: bool, children: impl FnOnce(&mut Ui<'_>)) {
+    let t = crate::tokens::tokens(ui.theme().is_dark());
+    ui.column().w_fill().children(|ui| {
+        if !first {
+            ui.row().w_fill().h(1.0).bg(t.border.alpha(0.6));
+        }
+        ui.column()
+            .w_fill()
+            .gap(8.0)
+            .when(!first, |c| c.pt(12.0))
+            .children(|ui| {
+                ui.row().w_fill().min_h(32.0).items_center().children(|ui| {
+                    drop(
+                        ui.text(title.to_string())
+                            .text_size(11.0)
+                            .font_medium()
+                            .text_color(t.muted_foreground),
+                    );
+                });
+                // Section body — canonical `flex flex-col gap-1`.
+                ui.column().w_fill().gap(4.0).children(children);
+            });
+    });
+}
+
+/// `PaneDetailsField` — null/empty renders nothing; otherwise
+/// `flex min-w-0 gap-3 text-xs` with a `w-44` muted label and a
+/// `flex-1 truncate font-mono` value.
+fn ad_field(ui: &mut Ui<'_>, label: &str, value: Option<String>) {
+    let Some(value) = value.filter(|v| !v.is_empty()) else {
+        return;
+    };
+    let t = crate::tokens::tokens(ui.theme().is_dark());
+    ui.row().w_fill().min_w(0.0).gap(12.0).children(|ui| {
+        drop(
+            ui.text(label.to_string())
+                .text_size(12.0)
+                .text_color(t.muted_foreground)
+                .w(176.0)
+                .truncate(),
+        );
+        drop(
+            ui.text(value)
+                .text_size(12.0)
+                .mono()
+                .text_color(t.foreground)
+                .w(Sizing::FILL)
+                .truncate(),
+        );
+    });
+}
+
+/// `PaneProcessRow` — `flex gap-2 text-xs`: `w-12` muted tabular pid,
+/// `flex-1 truncate font-mono` detail (`cmdline ?? argv.join(" ") ??
+/// argv0 ?? name`), `max-w-40` muted cwd (`hidden sm:inline` — shown
+/// at panel widths).
+fn ad_process_row(ui: &mut Ui<'_>, process: &Value) {
+    let t = crate::tokens::tokens(ui.theme().is_dark());
+    let pid = process
+        .get("pid")
+        .and_then(number_string)
+        .unwrap_or_default();
+    let detail = process
+        .get("cmdline")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .or_else(|| {
+            process
+                .get("argv")
+                .and_then(Value::as_array)
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Value::as_str)
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                })
+                .filter(|s| !s.is_empty())
+        })
+        .or_else(|| {
+            process
+                .get("argv0")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        })
+        .or_else(|| {
+            process
+                .get("name")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        })
+        .unwrap_or_default();
+    let cwd = process
+        .get("cwd")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    ui.row().w_fill().min_w(0.0).gap(8.0).children(|ui| {
+        drop(
+            ui.text(pid)
+                .text_size(12.0)
+                .text_color(t.muted_foreground)
+                .w(48.0)
+                .truncate(),
+        );
+        drop(
+            ui.text(detail)
+                .text_size(12.0)
+                .mono()
+                .text_color(t.foreground)
+                .w(Sizing::FILL)
+                .truncate(),
+        );
+        if let Some(cwd) = cwd.filter(|c| !c.is_empty()) {
+            drop(
+                ui.text(cwd)
+                    .text_size(12.0)
+                    .text_color(t.muted_foreground)
+                    .w(160.0)
+                    .truncate(),
+            );
+        }
+    });
+}
+
+/// `SurfaceNote` (muted) — `text-xs text-muted-foreground`.
+fn ad_note(ui: &mut Ui<'_>, text: &str) {
+    let t = crate::tokens::tokens(ui.theme().is_dark());
+    drop(
+        ui.text(text.to_string())
+            .text_size(12.0)
+            .text_color(t.muted_foreground),
+    );
+}
+
+/// `SurfaceLoadingRows` — skeleton pill rows (`h-3` pills, cycling
+/// `w-3/5`/`w-2/5`/`w-1/2` widths) inside `px-1.5 py-1.5` rows.
+fn ad_loading_rows(ui: &mut Ui<'_>, _label: &str, rows: usize) {
+    let t = crate::tokens::tokens(ui.theme().is_dark());
+    ui.column().w_fill().gap(6.0).children(|ui| {
+        for i in 0..rows {
+            let w = match i % 3 {
+                0 => 0.6,
+                1 => 0.4,
+                _ => 0.5,
+            };
+            ui.row()
+                .w_fill()
+                .px(6.0)
+                .py(6.0)
+                .gap(8.0)
+                .items_center()
+                .children(|ui| {
+                    ui.row().h(12.0).w(40.0).rounded(6.0).bg(t.skeleton);
+                    ui.row()
+                        .h(12.0)
+                        .w(Sizing::Percent(w as f32))
+                        .rounded(6.0)
+                        .bg(t.skeleton);
+                });
+        }
+    });
 }
 
 #[cfg(test)]
