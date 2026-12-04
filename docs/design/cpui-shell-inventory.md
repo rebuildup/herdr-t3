@@ -233,8 +233,10 @@ simplified renderings are not a reference.
     chevrons (`max(120, viewport*0.75)` paging, edge-tolerance
     disable) and active-chip `scrollIntoView` nearest landed on the
     vendored tracked-scroll patch (`scroll_tracked`/`scroll_metrics`/
-    `set_scroll_offset`, cpui PATCH.md #22). Tab drag-reorder and the
-    × hover-reveal gating remain open.
+    `set_scroll_offset`, cpui PATCH.md #22); inactive-chip ×
+    hover-reveal landed via `PanelState::panel_chip_hover` (same
+    one-frame-lag pattern as `MountCx::tab_hover`). Tab
+    drag-reorder remains open.
   - Workspace-header ⋯ menu parity pass (review findings, fixes
     landed in the working tree): "Focus next pane" now resolves
     `nextPaneInReadingOrder(tabPanes, layout, focusedPane)` and calls
@@ -515,7 +517,7 @@ detail polish.
 | --- | --- | --- |
 | Store: `isOpen` + surfaces + active, persisted `herdr-t3:right-panel:v1`, scope `machine\nworkspace` | `right_panel.rs` port — audited line-by-line vs `rightPanelStore.ts`: `isSurface` validation (all 17 kinds), persisted-read fallback (`activeSurfaceId`→first surface, strict `isOpen===true`), scope deletion on empty+closed, and all ops (`openSurface` in-place refresh, `toggleSurface`, `activateSurface` opens panel, `closeSurface` neighbor-at-index, `closeOtherSurfaces`, `closeAllSurfaces`, `setPanelOpen`, clamped `moveSurface`) match | verified parity |
 | Panel renders when `isOpen` **even with zero surfaces** → `PanelEmptyState` "Open a surface" launcher | renders on `is_open` always; zero surfaces → `panel_empty_state` launcher rows (canonical 17-action order) | implemented |
-| Tab bar = 52px row: scrollable chip tabs (`h-6` chips, icon+`max-w-36 truncate` title, active accent+ring, × `icon-xs`), overflow chevrons, "+" add `Menu` (17 surfaces, git/agent-details pane-scoped + disabled), "Hide panel" `icon-xs` | 52px tab bar — canonical chip metrics (h-6, pl-1/pr-1.5, gap-0.5, inner px-1.5 py-0.5, icon 14, title 12px max-w-36 clip, × 24px/12px always painted per tab_strip convention), "+"/hide 24px `icon-xs` boxes, canonical paddings; "+" `panel_add_menu` (17-order, anchored, light-dismiss) + "Hide panel" `SidebarCollapsed` glyph | implemented — chip strip is `ui.scroll_tracked().flex_row()`; overflow chevron group (ghost icon-xs, `max(120, viewport*0.75)` paging, `TAB_SCROLL_EDGE_TOLERANCE=1` disable) + active-chip scrollIntoView nearest landed on the vendored tracked-scroll patch; tab drag-reorder + × hover-reveal gating remain (recorded diffs) |
+| Tab bar = 52px row: scrollable chip tabs (`h-6` chips, icon+`max-w-36 truncate` title, active accent+ring, × `icon-xs`), overflow chevrons, "+" add `Menu` (17 surfaces, git/agent-details pane-scoped + disabled), "Hide panel" `icon-xs` | 52px tab bar — canonical chip metrics (h-6, pl-1/pr-1.5, gap-0.5, inner px-1.5 py-0.5, icon 14, title 12px max-w-36 clip, × 24px/12px hover-gated on inactive chips via `panel_chip_hover`), "+"/hide 24px `icon-xs` boxes, canonical paddings; "+" `panel_add_menu` (17-order, anchored, light-dismiss) + "Hide panel" `SidebarCollapsed` glyph | implemented — chip strip is `ui.scroll_tracked().flex_row()`; overflow chevron group (ghost icon-xs, `max(120, viewport*0.75)` paging, `TAB_SCROLL_EDGE_TOLERANCE=1` disable) + active-chip scrollIntoView nearest landed on the vendored tracked-scroll patch; inactive-chip × hover-reveal landed via `panel_chip_hover`; tab drag-reorder remains (no CPUI DnD primitive) |
 | All surfaces stay mounted (hidden inactive) — scroll/selection survives | data pumps stay live for every open surface; only the active surface paints | implemented |
 | `ownsDesktopTitleBar` on Electron wide → drag region + WCO inset + fixed controls strip | n/a decision needed for CPUI window chrome (L1a) | contract decision — record |
 | Narrow sheet mode (`max-width: 980px`) | deferred divergence already recorded | keep recorded |

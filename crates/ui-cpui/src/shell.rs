@@ -118,6 +118,19 @@ pub struct PanelState {
     panel_width: f32,
     panel_width_saved: f32,
     panel_drag: Option<PanelDrag>,
+    /// Tab-strip scroll tracking (issue #417 parity — canonical
+    /// `tabScrollState`): last frame's chip rects by surface id, the
+    /// pending scroll-into-view target, and the previous active id +
+    /// overflow edge that drive the reveal effect.
+    panel_tab_rects: std::collections::HashMap<String, cpui::Rect>,
+    panel_scroll_reveal: Option<String>,
+    panel_last_active: Option<String>,
+    panel_had_overflow: bool,
+    /// Last frame's hovered chip surface id — canonical `group-hover`
+    /// × reveal on inactive panel tabs (`opacity-0
+    /// group-hover:opacity-100`); one-frame lag, same as
+    /// `MountCx::tab_hover`.
+    panel_chip_hover: Option<String>,
 }
 
 /// In-flight right-panel edge drag: pointer origin + width at grab.
@@ -146,6 +159,11 @@ impl PanelState {
             panel_width,
             panel_width_saved: panel_width,
             panel_drag: None,
+            panel_tab_rects: std::collections::HashMap::new(),
+            panel_scroll_reveal: None,
+            panel_last_active: None,
+            panel_had_overflow: false,
+            panel_chip_hover: None,
         };
         // §2.6 capture hook — `hoxay-cpui:capture-action` names an
         // interaction state the matrix legs photograph (menus/dialogs
@@ -3317,6 +3335,10 @@ fn right_panel(
                     .find(|w| w.workspace_id.as_deref() == Some(wid))
             })
         });
+    // Canonical `group-hover` × reveal state from last frame's chip
+    // hover — `take` resets so a pointer leaving all chips clears it;
+    // each chip re-publishes below when hovered.
+    let hovered_chip = panel.panel_chip_hover.take();
     // Canonical `clampedWidth`: the stored width is never rewritten by
     // the cap — only the painted column clamps, so the panel restores
     // when the window grows back.
@@ -3424,25 +3446,33 @@ fn right_panel(
                                     });
                                 // Close `Button size="icon-xs" variant=
                                 // "ghost"` — 24px box, `XIcon size-3`,
-                                // `mr-1` wrapper spacing; always painted
-                                // (Web hover-reveal gating is the
-                                // recorded diff, same as tab_strip).
-                                let (_, x) = ui
-                                    .row()
-                                    .w(24.0)
-                                    .h(24.0)
-                                    .items_center()
-                                    .justify_center()
-                                    .rounded(4.0)
-                                    .hover(|s| s.bg(theme.muted))
-                                    .children_with_response(|ui| {
-                                        icon(ui, IconName::Close, 12.0, theme.muted_foreground);
-                                    });
-                                if x.hovered() {
-                                    ui.set_cursor(CursorIcon::Pointer);
-                                }
-                                if x.clicked() {
-                                    panel.store.close_surface(scope, &sid);
+                                // `mr-1` wrapper spacing; canonical
+                                // `opacity-0 group-hover:opacity-100`
+                                // on inactive chips (active always
+                                // visible), 24px slot stays mounted so
+                                // chip width doesn't jump.
+                                let show_close = is_active
+                                    || hovered_chip.as_deref() == Some(sid.as_str());
+                                if show_close {
+                                    let (_, x) = ui
+                                        .row()
+                                        .w(24.0)
+                                        .h(24.0)
+                                        .items_center()
+                                        .justify_center()
+                                        .rounded(4.0)
+                                        .hover(|s| s.bg(theme.muted))
+                                        .children_with_response(|ui| {
+                                            icon(ui, IconName::Close, 12.0, theme.muted_foreground);
+                                        });
+                                    if x.hovered() {
+                                        ui.set_cursor(CursorIcon::Pointer);
+                                    }
+                                    if x.clicked() {
+                                        panel.store.close_surface(scope, &sid);
+                                    }
+                                } else {
+                                    ui.row().w(24.0).h(24.0);
                                 }
                                 // `mr-1` on the close wrapper.
                                 ui.container(cpui::Style::default().w(4.0))
@@ -3454,6 +3484,11 @@ fn right_panel(
                         }
                         if chip_resp.clicked() {
                             panel.store.activate_surface(scope, &sid);
+                        }
+                        // Publish this frame's chip hover for next
+                        // frame's × reveal (see `hovered_chip`).
+                        if chip_resp.hovered() {
+                            panel.panel_chip_hover = Some(sid.clone());
                         }
                     }
                         });
