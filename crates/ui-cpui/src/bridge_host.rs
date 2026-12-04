@@ -312,6 +312,12 @@ pub struct BridgeHost {
     pub message: Rc<RefCell<Option<(String, bool, String, String)>>>,
     /// Editable draft for the message dialog's `ui.textarea`.
     pub message_text: Rc<RefCell<String>>,
+    /// Inline tab-rename target — `tab_id` while a `TabStrip` pill's
+    /// label is swapped for a `ui.text_input` (the canonical
+    /// double-click rename, issue #1015). `None` = no inline rename.
+    pub tab_rename: Rc<RefCell<Option<String>>>,
+    /// Editable draft for the inline tab-rename `ui.text_input`.
+    pub tab_rename_draft: Rc<RefCell<String>>,
 }
 
 impl BridgeHost {
@@ -421,6 +427,8 @@ impl BridgeHost {
             rename_draft: Rc::new(RefCell::new(String::new())),
             message: Rc::new(RefCell::new(None)),
             message_text: Rc::new(RefCell::new(String::new())),
+            tab_rename: Rc::new(RefCell::new(None)),
+            tab_rename_draft: Rc::new(RefCell::new(String::new())),
         }
     }
 
@@ -1236,6 +1244,8 @@ mod tests {
             rename_draft: Rc::new(RefCell::new(String::new())),
             message: Rc::new(RefCell::new(None)),
             message_text: Rc::new(RefCell::new(String::new())),
+            tab_rename: Rc::new(RefCell::new(None)),
+            tab_rename_draft: Rc::new(RefCell::new(String::new())),
         }
     }
 

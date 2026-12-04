@@ -1799,6 +1799,9 @@ fn tab_strip(
         .and_then(|t| t.tab_id.as_deref())
         .unwrap_or("");
     let tabs: Vec<&TabInfo> = view.tabs.clone();
+    // Inline-rename target (`TabStrip` double-click → `ui.text_input`
+    // swap). Read once per frame; `tab_id` match drives the swap.
+    let renaming_tab = bridge.tab_rename.borrow().clone();
     ui.row()
         .min_w(44.0)
         .items_center()
@@ -1824,6 +1827,7 @@ fn tab_strip(
                         let selected = tab_id == active_tab_id;
                         let m = machine.to_string();
                         let tid = tab_id.clone();
+                        let is_renaming = renaming_tab.as_deref() == Some(tab_id.as_str());
                         // Pill: `relative flex min-w-0 shrink-0 items-center
                         // gap-1.5 rounded-md px-2 py-1 pe-7 text-sm`.
                         let pill = ui
@@ -1845,6 +1849,35 @@ fn tab_strip(
                             .when(selected, |r| r.bg(theme.accent))
                             .when(!selected, |r| r.hover(|s| s.bg(theme.muted)))
                             .children_with_response(|ui| {
+                                if is_renaming {
+                                    // Canonical inline rename: the pill's
+                                    // button content swaps for a `w-24`
+                                    // input; Enter commits `tab.rename`,
+                                    // Escape cancels (blur-commit is a
+                                    // recorded gap — CPUI has no blur
+                                    // hook on `ui.text_input` yet).
+                                    {
+                                        let mut value = bridge.tab_rename_draft.borrow_mut();
+                                        let el = ui.text_input(&mut value).w(96.0);
+                                        drop(el);
+                                    }
+                                    let pressed = ui.input().keys.clone();
+                                    let commit = pressed.contains(&Key::Enter);
+                                    let cancel = pressed.contains(&Key::Escape);
+                                    if commit || cancel {
+                                        let new_label = bridge.tab_rename_draft.borrow().trim().to_string();
+                                        if commit && !new_label.is_empty() {
+                                            let _ = bridge.rpc(
+                                                &m,
+                                                "tab.rename",
+                                                serde_json::json!({ "tab_id": tid, "label": new_label }),
+                                            );
+                                        }
+                                        *bridge.tab_rename.borrow_mut() = None;
+                                        *bridge.tab_rename_draft.borrow_mut() = String::new();
+                                    }
+                                    return;
+                                }
                                 crate::components::agent_status::render_identity(
                                     ui,
                                     &serde_json::json!({
@@ -1855,7 +1888,7 @@ fn tab_strip(
                                     &[],
                                     cx,
                                 );
-                                ui.text(label)
+                                ui.text(label.as_str())
                                     .text_size(14.0)
                                     .when(selected, |x| x.font_medium())
                                     .text_color(if selected {
@@ -1903,6 +1936,12 @@ fn tab_strip(
                         // items' RPC dispatch.
                         if pill_response.secondary_clicked() {
                             cx.tab_menu = Some((pill_response.rect(), tab_id.clone()));
+                        }
+                        // `onDoubleClick` → inline rename: seed the draft
+                        // from the current label and mark this tab.
+                        if pill_response.double_clicked() {
+                            *bridge.tab_rename_draft.borrow_mut() = label.clone();
+                            *bridge.tab_rename.borrow_mut() = Some(tab_id.clone());
                         }
                     }
                 });
