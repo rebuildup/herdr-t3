@@ -246,12 +246,18 @@ impl ToastState {
         }
     }
 
-    /// Ad-hoc error notice → `pushNotice` parity for non-attention
-    /// sources (inbox mutation/migration failures, #1015) — pushes a
-    /// `notice-{seq}` toast exactly like an attention draft.
-    fn push_error(&mut self, title: &str, body: Option<String>) {
+    /// Ad-hoc notice → `pushNotice` parity for non-attention sources
+    /// (inbox mutation/migration failures, automations mutation and
+    /// reconcile outcomes, #1015) — pushes a `notice-{seq}` toast
+    /// exactly like an attention draft.
+    fn push_notice(
+        &mut self,
+        kind: state_projections::notices::NoticeKind,
+        title: &str,
+        body: Option<String>,
+    ) {
         let draft = state_projections::notices::NoticeDraft {
-            kind: state_projections::notices::NoticeKind::Error,
+            kind,
             status: None,
             agent: None,
             title: title.to_string(),
@@ -264,6 +270,10 @@ impl ToastState {
             let entry = toast_entry_for_notice(notice, now_ms());
             self.manager.add(entry);
         }
+    }
+
+    fn push_error(&mut self, title: &str, body: Option<String>) {
+        self.push_notice(state_projections::notices::NoticeKind::Error, title, body);
     }
 
     /// `observeSnapshotAttention` per machine on each snapshot batch —
@@ -595,6 +605,8 @@ impl ShellView {
         self.panel.data.mcp_sync_machines(bridge, now);
         // `initUsage` lifecycle — same shape (usage.ts, #417).
         self.panel.data.usage_sync_machines(bridge, now);
+        // `initAutomations` lifecycle — same shape (automations.ts, #362).
+        self.panel.data.automations_sync_machines(bridge, now);
         let (wt_results, rest): (Vec<_>, Vec<_>) = passthrough
             .into_iter()
             .partition(|f| f.id.starts_with(WT_ID_PREFIX));
@@ -986,6 +998,14 @@ impl ShellView {
         // Inbox failure notices → toast pipeline (`pushNotice` parity).
         for (title, body) in self.inbox.take_notices() {
             self.toasts.push_error(&title, body);
+        }
+        // Automations mutation/reconcile `pushNotice` outcomes.
+        for (kind, title, body) in self.panel.data.take_automations_notices() {
+            let kind = match kind {
+                "info" => state_projections::notices::NoticeKind::Info,
+                _ => state_projections::notices::NoticeKind::Error,
+            };
+            self.toasts.push_notice(kind, &title, body);
         }
         let toast_position = toast_position(self.panel.store.storage());
         self.toasts.frame(
@@ -3628,6 +3648,11 @@ fn right_panel(
                         pump_now,
                         &panel.cx.named_inputs,
                     ),
+                    // `AutomationsSurface` mount path — store refresh
+                    // heartbeat, capability probe, lazy runs.
+                    "automations" => panel
+                        .data
+                        .ensure_automations(bridge, machine, pump_now),
                     _ => {}
                 }
             }
@@ -3652,6 +3677,7 @@ fn right_panel(
                     }
                     Some("mcp") => mcp_surface(ui, panel, machine),
                     Some("usage") => usage_surface(ui, panel, machine),
+                    Some("automations") => automations_surface(ui, panel, machine),
                     Some(kind) => {
                         let title = active.as_ref().map(|s| s.title()).unwrap_or("Surface");
                         ui.column()
@@ -3701,6 +3727,8 @@ fn right_panel(
             panel.data.mcp_action(bridge, machine, &event, now);
         } else if active_kind == Some("usage") {
             panel.data.usage_action(bridge, machine, &event, now);
+        } else if active_kind == Some("automations") {
+            panel.data.automations_action(bridge, machine, &event, now);
         } else {
             panel.data.machines_action(bridge, machine, &event, now);
         }
@@ -3880,6 +3908,14 @@ fn mcp_surface(ui: &mut Ui<'_>, panel: &mut PanelState, machine: &str) {
 fn usage_surface(ui: &mut Ui<'_>, panel: &mut PanelState, machine: &str) {
     let props = panel.data.usage_props(machine);
     crate::components::usage_surface::render_fixture(ui, &props, &[], &mut panel.cx);
+}
+
+/// `automations.surface` — build the live prop bag and render the
+/// ported `AutomationsSurface` fixture component (canonical #362
+/// plugin surface; data ensure ran in the keep-mounted pump).
+fn automations_surface(ui: &mut Ui<'_>, panel: &mut PanelState, machine: &str) {
+    let props = panel.data.automations_props(machine);
+    crate::components::automations_surface::render_fixture(ui, &props, &[], &mut panel.cx);
 }
 
 /// `sessions.surface` — ensure data (the throttled visible-surface

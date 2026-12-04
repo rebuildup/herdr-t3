@@ -44,6 +44,17 @@ use crate::sessions::{
     SessionDetailState, SessionsDialog, SessionsMachineStatus, SessionsStore,
     SESSIONS_CONTRACT_PREFIX, SESSIONS_PLUGIN_ID,
 };
+use crate::automations::{
+    bad_output as automations_bad_output, automations_capability_from_doc,
+    automations_delete_args, automations_list_args, automations_list_from_doc,
+    automations_reconcile_args, automations_run_now_args, automations_runs_args,
+    automations_runs_from_doc, automations_set_enabled_args,
+    capability_ok as automations_capability_ok, classify_automations_error,
+    mutation_error_text, AutomationsCapabilityProbe, AutomationsDialog,
+    AutomationsMachineStatus, AutomationsRun, AutomationsRunsState, AutomationsStore,
+    AutomationsTask, AutomationsUnavailableReason, PendingAutomation, PendingAutomationKind,
+    AUTOMATIONS_PLUGIN_ID, RUNS_LIMIT,
+};
 use crate::usage::{
     aggregation_args, capability_from_doc as usage_capability_from_doc,
     capability_ok as usage_capability_ok, classify_usage_error, describe_usage_error,
@@ -128,6 +139,34 @@ enum PendingCall {
         machine: String,
         section: &'static str,
         key: String,
+    },
+    /// `plugin_list` step of the automations refresh chain.
+    AutomationsPluginList { machine: String },
+    /// `capability` step of the automations refresh chain.
+    AutomationsCapability { machine: String },
+    /// `list` step — terminal read of the automations refresh chain;
+    /// the contract/version ride the frame for `apply_ready`.
+    AutomationsList {
+        machine: String,
+        contract: String,
+        version: String,
+    },
+    /// `capability` probe for the open surface's mutation gating —
+    /// the `automationsCapability` 30s/10s TTL cache path, distinct
+    /// from the refresh chain's inline capability read.
+    AutomationsSurfaceCapability { machine: String },
+    /// Lazy `runs --task <id> --limit 20` read for an expanded row;
+    /// `apply_runs` drops it when the task collapsed meanwhile (the
+    /// TS `cancelled` guard).
+    AutomationsRuns { machine: String, task_id: String },
+    /// One confirm-gated lifecycle mutation (`set-enabled` /
+    /// `run-now` / `delete` / header `reconcile`); `enabled` carries
+    /// the `set-enabled` argument.
+    AutomationsMutation {
+        machine: String,
+        command: &'static str,
+        task_id: Option<String>,
+        enabled: Option<bool>,
     },
 }
 
@@ -367,7 +406,28 @@ pub struct SurfaceDataHost {
     /// Last seen `MachineInfo.status` per machine for the usage
     /// lifecycle wiring (`initUsage` online-transition arm).
     usage_status: HashMap<String, String>,
+    /// Automations store (`automations.ts` port) — plugin discovery →
+    /// capability → `list` per machine, 15s snapshot-refresh throttle.
+    automations: AutomationsStore,
+    /// Open `AutomationsSurface` dialogs per machine — capability
+    /// probe, expansion + lazy runs, pending confirm, busy flags
+    /// (`AutomationsDialog` port).
+    automations_dialogs: HashMap<String, AutomationsDialog>,
+    /// Machines with a user-initiated automations refresh in flight —
+    /// the surface's `refreshing` prop.
+    automations_refreshing: HashSet<String>,
+    /// Last seen `MachineInfo.status` per machine for the automations
+    /// lifecycle wiring (`initAutomations` online-transition arm).
+    automations_status: HashMap<String, String>,
+    /// `pushNotice` queue — mutation/reconcile outcomes drain into the
+    /// shell toast pipeline once per frame.
+    automations_notices: Vec<AutomationsNotice>,
 }
+
+/// One queued `pushNotice` — `(kind, title, body)`; the shell maps
+/// `kind` onto `NoticeKind` (`info`/`error` only — automations never
+/// pushes attention notices).
+pub type AutomationsNotice = (&'static str, String, Option<String>);
 
 impl SurfaceDataHost {
     pub fn new() -> Self {
@@ -616,6 +676,41 @@ impl SurfaceDataHost {
                 key,
             } => {
                 self.usage_section_result(&machine, section, &key, frame);
+            }
+            PendingCall::AutomationsPluginList { machine } => {
+                self.automations_plugin_list_result(&machine, frame, bridge);
+            }
+            PendingCall::AutomationsCapability { machine } => {
+                self.automations_capability_result(&machine, frame, bridge);
+            }
+            PendingCall::AutomationsList {
+                machine,
+                contract,
+                version,
+            } => {
+                self.automations_list_result(&machine, &contract, &version, frame);
+            }
+            PendingCall::AutomationsSurfaceCapability { machine } => {
+                self.automations_surface_capability_result(&machine, frame, self.frame_now_ms);
+            }
+            PendingCall::AutomationsRuns { machine, task_id } => {
+                self.automations_runs_result(&machine, &task_id, frame);
+            }
+            PendingCall::AutomationsMutation {
+                machine,
+                command,
+                task_id,
+                enabled,
+            } => {
+                self.automations_mutation_result(
+                    &machine,
+                    command,
+                    task_id.as_deref(),
+                    enabled,
+                    frame,
+                    bridge,
+                    self.frame_now_ms,
+                );
             }
         }
     }
@@ -3165,6 +3260,778 @@ impl SurfaceDataHost {
         })
     }
 
+    /* ---------------------------- automations (#362) ------------------- */
+
+    /// `AutomationsSurface` mount path — store refresh while loading
+    /// (plus the mounted `refresh_due` heartbeat), the surface
+    /// capability probe, and lazy `runs` reads for expanded rows.
+    pub fn ensure_automations(&mut self, bridge: &BridgeHost, machine: &str, now_ms: u64) {
+        let loading = matches!(
+            self.automations.state(machine).and_then(|s| s.status.as_ref()),
+            None | Some(AutomationsMachineStatus::Loading)
+        );
+        if (loading || self.automations.refresh_due(machine, now_ms))
+            && !self.automations_refreshing.contains(machine)
+        {
+            // `begin_refresh` dedups on the inflight slot — the extra
+            // `is_refreshing`-style guard keeps a manual refresh's
+            // flag from being re-stamped by heartbeat attempts.
+            self.start_automations_refresh(bridge, machine, now_ms);
+        }
+        // Surface capability probe — `automationsCapability(machine)`
+        // with the store's 30 s/10 s TTL cache.
+        {
+            let dialog = self
+                .automations_dialogs
+                .entry(machine.to_string())
+                .or_insert_with(|| AutomationsDialog::new(machine));
+            if matches!(dialog.capability, AutomationsCapabilityProbe::Probing) {
+                match self.automations.cached_capability(machine, now_ms) {
+                    Some(Some(cap)) => {
+                        if let Some(d) = self.automations_dialogs.get_mut(machine) {
+                            d.capability = AutomationsCapabilityProbe::Ready(cap);
+                        }
+                    }
+                    Some(None) => {
+                        if let Some(d) = self.automations_dialogs.get_mut(machine) {
+                            d.capability = AutomationsCapabilityProbe::Failed;
+                        }
+                    }
+                    None => {
+                        if self.automations.begin_capability_probe(machine) {
+                            let id = self.call_id("auto-cap-probe");
+                            self.pending.insert(
+                                id.clone(),
+                                PendingCall::AutomationsSurfaceCapability {
+                                    machine: machine.to_string(),
+                                },
+                            );
+                            let _ = bridge.plugin_call(
+                                machine,
+                                AUTOMATIONS_PLUGIN_ID,
+                                "capability",
+                                Vec::new(),
+                                None,
+                                None,
+                                &id,
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        // Lazy runs — expanded tasks without a cached/in-flight entry
+        // issue `runs --task <id> --limit 20` (the `TaskRuns` mount
+        // effect; collapse → `end_runs`, re-expand refetches).
+        let due: Vec<String> = self
+            .automations_dialogs
+            .get(machine)
+            .map(|d| {
+                d.expanded
+                    .iter()
+                    .filter(|id| !d.runs.contains_key(*id))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        for task_id in due {
+            let should_fetch = self
+                .automations_dialogs
+                .get_mut(machine)
+                .map(|d| d.begin_runs(&task_id))
+                .unwrap_or(false);
+            if !should_fetch {
+                continue;
+            }
+            let id = self.call_id("auto-runs");
+            self.pending.insert(
+                id.clone(),
+                PendingCall::AutomationsRuns {
+                    machine: machine.to_string(),
+                    task_id: task_id.clone(),
+                },
+            );
+            let _ = bridge.plugin_call(
+                machine,
+                AUTOMATIONS_PLUGIN_ID,
+                "runs",
+                automations_runs_args(Some(&task_id), None, Some(RUNS_LIMIT), false),
+                None,
+                None,
+                &id,
+            );
+        }
+    }
+
+    /// `refreshAutomations` step 0 — inflight dedup + the "reset to
+    /// loading (tasks cleared) unless already ready" transition
+    /// (inside `begin_refresh`), then `plugin_list`.
+    fn start_automations_refresh(&mut self, bridge: &BridgeHost, machine: &str, now_ms: u64) {
+        if !self.automations.begin_refresh(machine, now_ms) {
+            return;
+        }
+        let id = self.call_id("auto-list");
+        self.pending.insert(
+            id.clone(),
+            PendingCall::AutomationsPluginList {
+                machine: machine.to_string(),
+            },
+        );
+        let frame = json!({
+            "type": "plugin_list",
+            "id": id,
+            "machine": machine,
+        });
+        let _ = bridge.send_client_frame(frame);
+    }
+
+    /// `initAutomations` lifecycle — beside `usage_sync_machines`:
+    /// online → refresh, offline|disabled → drop state, first
+    /// sight/prune via `onMachines`.
+    pub fn automations_sync_machines(&mut self, bridge: &BridgeHost, now_ms: u64) {
+        let mut keep = HashSet::new();
+        let mut transitions = Vec::new();
+        for m in &bridge.machines {
+            let Some(id) = m.id.clone() else { continue };
+            let status = m.status.clone().unwrap_or_default();
+            if matches!(status.as_str(), "offline" | "disabled") {
+                // `states.delete(machine.id)` — the id stays out of
+                // `keep`, so the `prune` below drops its state,
+                // inflight slot, refresh stamp and capability cache.
+                self.automations_status.insert(id, status);
+                continue;
+            }
+            keep.insert(id.clone());
+            let prev = self.automations_status.insert(id.clone(), status.clone());
+            if (prev.is_none() || prev.as_deref() != Some(status.as_str()))
+                && status == "online"
+            {
+                transitions.push(id);
+            }
+        }
+        self.automations.prune(&keep);
+        self.automations_status.retain(|m, _| keep.contains(m));
+        self.automations_dialogs.retain(|m, _| keep.contains(m));
+        self.automations_refreshing.retain(|m| keep.contains(m));
+        for machine in transitions {
+            self.start_automations_refresh(bridge, &machine, now_ms);
+        }
+    }
+
+    /// Surface click routing — header Refresh/Reconcile, row
+    /// disclosure toggles, lifecycle action buttons, and the pending
+    /// confirm dialog. Event shapes: `click:{label}` for the two
+    /// header buttons (aria-label wins), `click:task-toggle:{id}`,
+    /// `click:{Disable|Enable|Run now|Delete}:{task_id}` (button
+    /// `eventId`), `:{pending-confirm}` / `:{pending-cancel}` on the
+    /// dialog footer.
+    pub fn automations_action(
+        &mut self,
+        bridge: &BridgeHost,
+        machine: &str,
+        event: &str,
+        now_ms: u64,
+    ) {
+        if event == "click:Refresh automations" {
+            self.automations_refreshing.insert(machine.to_string());
+            // `refreshAutomations` dedups on the inflight slot — when a
+            // chain is already running the manual flag still clears at
+            // its settle via `automations_settle`.
+            self.start_automations_refresh(bridge, machine, now_ms);
+            return;
+        }
+        if event == "click:Reconcile missed runs" {
+            if let Some(d) = self.automations_dialogs.get_mut(machine) {
+                d.reconcile_busy = true;
+            }
+            let id = self.call_id("auto-mutate");
+            self.pending.insert(
+                id.clone(),
+                PendingCall::AutomationsMutation {
+                    machine: machine.to_string(),
+                    command: "reconcile",
+                    task_id: None,
+                    enabled: None,
+                },
+            );
+            let _ = bridge.plugin_call(
+                machine,
+                AUTOMATIONS_PLUGIN_ID,
+                "reconcile",
+                automations_reconcile_args(None),
+                None,
+                None,
+                &id,
+            );
+            return;
+        }
+        if let Some(task_id) = event.strip_prefix("click:task-toggle:") {
+            if let Some(d) = self.automations_dialogs.get_mut(machine) {
+                if d.expanded.contains(task_id) {
+                    d.expanded.remove(task_id);
+                    // Collapse drops the runs entry — the in-flight
+                    // result is dropped by `apply_runs`' expanded
+                    // guard (the TS `cancelled` flag).
+                    d.end_runs(task_id);
+                } else {
+                    d.expanded.insert(task_id.to_string());
+                }
+            }
+            return;
+        }
+        if event.ends_with(":pending-confirm") {
+            // Capture the pending record BEFORE clearing — its kind +
+            // task id drive the mutation (`confirmPending`).
+            let pending = self
+                .automations_dialogs
+                .get(machine)
+                .and_then(|d| d.pending.clone());
+            if let Some(d) = self.automations_dialogs.get_mut(machine) {
+                d.pending = None;
+            }
+            if let Some(p) = pending {
+                self.automations_dispatch_pending(bridge, machine, p, now_ms);
+            }
+            return;
+        }
+        if event.ends_with(":pending-cancel") {
+            if let Some(d) = self.automations_dialogs.get_mut(machine) {
+                d.clear_pending();
+            }
+            return;
+        }
+        for (prefix, action) in [
+            ("click:Disable:", 0u8),
+            ("click:Enable:", 1),
+            ("click:Run now:", 2),
+            ("click:Delete:", 3),
+        ] {
+            if let Some(task_id) = event.strip_prefix(prefix) {
+                self.automations_row_action(bridge, machine, task_id, action, now_ms);
+                return;
+            }
+        }
+    }
+
+    /// Row lifecycle buttons — `Disable`/`Run now`/`Delete` open the
+    /// confirm (`onPendingMutation`); `Enable` mutates directly
+    /// (`onEnableTask`, no confirm).
+    fn automations_row_action(
+        &mut self,
+        bridge: &BridgeHost,
+        machine: &str,
+        task_id: &str,
+        action: u8,
+        now_ms: u64,
+    ) {
+        let task = self
+            .automations
+            .state(machine)
+            .and_then(|s| s.tasks.iter().find(|t| t.task_id == task_id))
+            .cloned();
+        let Some(task) = task else { return };
+        match action {
+            0 => {
+                if let Some(d) = self.automations_dialogs.get_mut(machine) {
+                    d.open_pending(PendingAutomationKind::Disable, &task);
+                }
+            }
+            1 => {
+                self.automations_begin_mutation(
+                    bridge,
+                    machine,
+                    "set-enabled",
+                    Some(task_id.to_string()),
+                    Some(true),
+                    now_ms,
+                );
+            }
+            2 => {
+                if let Some(d) = self.automations_dialogs.get_mut(machine) {
+                    d.open_pending(PendingAutomationKind::RunNow, &task);
+                }
+            }
+            _ => {
+                if let Some(d) = self.automations_dialogs.get_mut(machine) {
+                    d.open_pending(PendingAutomationKind::Delete, &task);
+                }
+            }
+        }
+    }
+
+    /// `confirmPending` — the pending kind maps to its mutation
+    /// (`runMutation` sets `busyTaskId` for the row).
+    fn automations_dispatch_pending(
+        &mut self,
+        bridge: &BridgeHost,
+        machine: &str,
+        pending: PendingAutomation,
+        now_ms: u64,
+    ) {
+        let task_id = pending.task_id;
+        match pending.kind {
+            PendingAutomationKind::Disable => self.automations_begin_mutation(
+                bridge,
+                machine,
+                "set-enabled",
+                Some(task_id),
+                Some(false),
+                now_ms,
+            ),
+            PendingAutomationKind::RunNow => self.automations_begin_mutation(
+                bridge,
+                machine,
+                "run-now",
+                Some(task_id),
+                None,
+                now_ms,
+            ),
+            PendingAutomationKind::Delete => self.automations_begin_mutation(
+                bridge,
+                machine,
+                "delete",
+                Some(task_id),
+                None,
+                now_ms,
+            ),
+        }
+    }
+
+    /// `runMutation` step 0 — `busyTaskId`/`reconcileBusy` claim, then
+    /// the `plugin_call`. Task mutations clear `busy_task` + `pending`
+    /// in the result handler's `finally`; reconcile clears its own
+    /// flag.
+    fn automations_begin_mutation(
+        &mut self,
+        bridge: &BridgeHost,
+        machine: &str,
+        command: &'static str,
+        task_id: Option<String>,
+        enabled: Option<bool>,
+        _now_ms: u64,
+    ) {
+        if let Some(d) = self.automations_dialogs.get_mut(machine) {
+            if command == "reconcile" {
+                d.reconcile_busy = true;
+            } else if let Some(tid) = task_id.as_deref() {
+                d.busy_task = Some(tid.to_string());
+            }
+        }
+        let argv = match command {
+            "set-enabled" => automations_set_enabled_args(
+                task_id.as_deref().unwrap_or(""),
+                enabled.unwrap_or(false),
+            ),
+            "run-now" => automations_run_now_args(task_id.as_deref().unwrap_or("")),
+            "delete" => automations_delete_args(task_id.as_deref().unwrap_or("")),
+            _ => automations_reconcile_args(None),
+        };
+        let id = self.call_id("auto-mutate");
+        self.pending.insert(
+            id.clone(),
+            PendingCall::AutomationsMutation {
+                machine: machine.to_string(),
+                command,
+                task_id,
+                enabled,
+            },
+        );
+        let _ = bridge.plugin_call(machine, AUTOMATIONS_PLUGIN_ID, command, argv, None, None, &id);
+    }
+
+    /// Refresh settle — the TS `.finally` releases the store inflight
+    /// slot and the surface `refreshing` flag together.
+    fn automations_settle(&mut self, machine: &str) {
+        self.automations.end_refresh(machine);
+        self.automations_refreshing.remove(machine);
+    }
+
+    /// `refreshAutomations` step 1 — `plugin_list`; gate chain
+    /// mirrors the TS: not_installed → disabled → skew → capability.
+    fn automations_plugin_list_result(
+        &mut self,
+        machine: &str,
+        frame: &RpcResultFrame,
+        bridge: &BridgeHost,
+    ) {
+        if !frame.ok {
+            let (code, detail) = rpc_error_parts(frame);
+            let classified = classify_automations_error(&code, &detail);
+            self.automations.apply_refresh_failed(machine, &classified);
+            self.automations_settle(machine);
+            return;
+        }
+        let entries = plugin_entries_from_doc(frame.result.as_ref());
+        let entry = entries.iter().find(|e| e.plugin_id == AUTOMATIONS_PLUGIN_ID);
+        match entry {
+            None => {
+                self.automations.apply_unavailable(
+                    machine,
+                    AutomationsUnavailableReason::NotInstalled,
+                    None,
+                );
+                self.automations_settle(machine);
+            }
+            Some(e) if !e.enabled => {
+                self.automations.apply_unavailable(
+                    machine,
+                    AutomationsUnavailableReason::Disabled,
+                    Some(e.plugin_id.clone()),
+                );
+                self.automations_settle(machine);
+            }
+            Some(e) => {
+                let host_version = bridge
+                    .machines
+                    .iter()
+                    .find(|m| m.id.as_deref() == Some(machine))
+                    .and_then(|m| m.version.clone());
+                if let Some(detail) =
+                    plugin_herdr_skew(e.min_herdr_version.as_deref(), host_version.as_deref())
+                {
+                    self.automations.apply_unavailable(
+                        machine,
+                        AutomationsUnavailableReason::Incompatible,
+                        Some(detail),
+                    );
+                    self.automations_settle(machine);
+                    return;
+                }
+                let id = self.call_id("auto-cap");
+                self.pending.insert(
+                    id.clone(),
+                    PendingCall::AutomationsCapability {
+                        machine: machine.to_string(),
+                    },
+                );
+                let _ = bridge.plugin_call(
+                    machine,
+                    AUTOMATIONS_PLUGIN_ID,
+                    "capability",
+                    Vec::new(),
+                    None,
+                    None,
+                    &id,
+                );
+            }
+        }
+    }
+
+    /// `refreshAutomations` step 2 — `capabilityOk` gate →
+    /// `incompatible`, pass → the `list` read.
+    fn automations_capability_result(
+        &mut self,
+        machine: &str,
+        frame: &RpcResultFrame,
+        bridge: &BridgeHost,
+    ) {
+        if !frame.ok {
+            let (code, detail) = rpc_error_parts(frame);
+            let classified = classify_automations_error(&code, &detail);
+            self.automations.apply_refresh_failed(machine, &classified);
+            self.automations_settle(machine);
+            return;
+        }
+        let doc = frame.result.clone().unwrap_or(Value::Null);
+        match automations_capability_ok(&doc) {
+            None => {
+                let detail = doc
+                    .get("contract")
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
+                self.automations.apply_unavailable(
+                    machine,
+                    AutomationsUnavailableReason::Incompatible,
+                    detail,
+                );
+                self.automations_settle(machine);
+            }
+            Some((contract, version)) => {
+                let id = self.call_id("auto-tasks");
+                self.pending.insert(
+                    id.clone(),
+                    PendingCall::AutomationsList {
+                        machine: machine.to_string(),
+                        contract: contract.clone(),
+                        version: version.clone(),
+                    },
+                );
+                let _ = bridge.plugin_call(
+                    machine,
+                    AUTOMATIONS_PLUGIN_ID,
+                    "list",
+                    automations_list_args(None, None),
+                    None,
+                    None,
+                    &id,
+                );
+            }
+        }
+    }
+
+    /// `refreshAutomations` step 3 — `list`; a parse failure routes
+    /// through `apply_list_failed` (`plugin_bad_output` classified,
+    /// last-good tasks retained when ready).
+    fn automations_list_result(
+        &mut self,
+        machine: &str,
+        contract: &str,
+        version: &str,
+        frame: &RpcResultFrame,
+    ) {
+        if !frame.ok {
+            let (code, detail) = rpc_error_parts(frame);
+            let classified = classify_automations_error(&code, &detail);
+            self.automations.apply_list_failed(machine, &classified);
+            self.automations_settle(machine);
+            return;
+        }
+        let doc = frame.result.clone().unwrap_or(Value::Null);
+        match automations_list_from_doc(&doc) {
+            Some(tasks) => {
+                self.automations.apply_ready(
+                    machine,
+                    contract.to_string(),
+                    version.to_string(),
+                    tasks,
+                );
+                self.automations_settle(machine);
+            }
+            None => {
+                let classified = classify_automations_error(
+                    "plugin_bad_output",
+                    &automations_bad_output("list"),
+                );
+                self.automations.apply_list_failed(machine, &classified);
+                self.automations_settle(machine);
+            }
+        }
+    }
+
+    /// `automationsCapability` probe settle — TTL-cache the parsed
+    /// document (or the boundary failure as `None`) and resolve the
+    /// dialog's `cap` slot.
+    fn automations_surface_capability_result(
+        &mut self,
+        machine: &str,
+        frame: &RpcResultFrame,
+        now_ms: u64,
+    ) {
+        self.automations.end_capability_probe(machine);
+        let parsed = if frame.ok {
+            frame
+                .result
+                .as_ref()
+                .and_then(|d| automations_capability_from_doc(d))
+        } else {
+            None
+        };
+        self.automations.cache_capability(machine, parsed.clone(), now_ms);
+        if let Some(d) = self.automations_dialogs.get_mut(machine) {
+            d.capability = match parsed {
+                Some(cap) => AutomationsCapabilityProbe::Ready(cap),
+                None => AutomationsCapabilityProbe::Failed,
+            };
+        }
+    }
+
+    /// `runs` settle — `apply_runs` drops the result when the task is
+    /// no longer expanded (the TS `cancelled` guard); failures store
+    /// the classified detail verbatim.
+    fn automations_runs_result(&mut self, machine: &str, task_id: &str, frame: &RpcResultFrame) {
+        let state = if frame.ok {
+            match frame.result.as_ref().and_then(|d| automations_runs_from_doc(d)) {
+                Some(runs) => AutomationsRunsState::Ready(runs),
+                None => AutomationsRunsState::Error(automations_bad_output("runs")),
+            }
+        } else {
+            let (code, detail) = rpc_error_parts(frame);
+            AutomationsRunsState::Error(classify_automations_error(&code, &detail).detail)
+        };
+        if let Some(d) = self.automations_dialogs.get_mut(machine) {
+            d.apply_runs(task_id, state);
+        }
+    }
+
+    /// Mutation/reconcile settle — `runMutation`'s `finally` plus the
+    /// `pushNotice` outcomes: success pushes the done text then
+    /// refreshes; failure pushes `Mutation failed`/`Reconcile failed`
+    /// with `mutationErrorText`. `reconcile` additionally parses the
+    /// plugin-reported `materialized` count (`badOutput` on a
+    /// missing/non-numeric field).
+    fn automations_mutation_result(
+        &mut self,
+        machine: &str,
+        command: &'static str,
+        task_id: Option<&str>,
+        enabled: Option<bool>,
+        frame: &RpcResultFrame,
+        bridge: &BridgeHost,
+        now_ms: u64,
+    ) {
+        let mut refresh = false;
+        if command == "reconcile" {
+            if frame.ok {
+                let materialized = frame
+                    .result
+                    .as_ref()
+                    .and_then(|d| d.get("materialized"))
+                    .and_then(Value::as_f64)
+                    .filter(|n| n.is_finite());
+                match materialized {
+                    Some(n) => {
+                        let n = n as u64;
+                        let title = if n == 0 {
+                            "Reconcile: no missed runs to materialize".to_string()
+                        } else {
+                            format!(
+                                "Reconcile: {n} missed run{} materialized",
+                                if n == 1 { "" } else { "s" }
+                            )
+                        };
+                        self.automations_notices.push(("info", title, None));
+                        refresh = true;
+                    }
+                    None => {
+                        let classified = classify_automations_error(
+                            "plugin_bad_output",
+                            &automations_bad_output("reconcile"),
+                        );
+                        self.automations_notices.push((
+                            "error",
+                            "Reconcile failed".to_string(),
+                            Some(mutation_error_text(&classified)),
+                        ));
+                    }
+                }
+            } else {
+                let (code, detail) = rpc_error_parts(frame);
+                let classified = classify_automations_error(&code, &detail);
+                self.automations_notices.push((
+                    "error",
+                    "Reconcile failed".to_string(),
+                    Some(mutation_error_text(&classified)),
+                ));
+            }
+        } else {
+            if frame.ok {
+                let done = match command {
+                    "set-enabled" => {
+                        if enabled.unwrap_or(false) {
+                            "task enabled"
+                        } else {
+                            "task disabled"
+                        }
+                    }
+                    "run-now" => "manual run recorded",
+                    "delete" => "task deleted",
+                    _ => "done",
+                };
+                self.automations_notices
+                    .push(("info", done.to_string(), None));
+                refresh = true;
+            } else {
+                let (code, detail) = rpc_error_parts(frame);
+                let classified = classify_automations_error(&code, &detail);
+                self.automations_notices.push((
+                    "error",
+                    "Mutation failed".to_string(),
+                    Some(mutation_error_text(&classified)),
+                ));
+            }
+        }
+        // `finally` — busy/pending clear regardless of outcome.
+        if let Some(d) = self.automations_dialogs.get_mut(machine) {
+            d.busy_task = None;
+            d.pending = None;
+            d.reconcile_busy = false;
+        }
+        if refresh {
+            // `await refreshAutomations(machine)` — dedup'd.
+            self.start_automations_refresh(bridge, machine, now_ms);
+        }
+        let _ = task_id;
+    }
+
+    /// Drain queued `pushNotice` outcomes for the shell toast
+    /// pipeline (once per frame, beside `inbox.take_notices`).
+    pub fn take_automations_notices(&mut self) -> Vec<AutomationsNotice> {
+        std::mem::take(&mut self.automations_notices)
+    }
+
+    /// `AutomationsSurfaceFixture` props — live store state + dialog
+    /// slots serialized into the component's camelCase `FixtureProps`
+    /// shape (`state`/`cap`/`refreshing`/`reconcileBusy`/
+    /// `expandedTasks`/`runsByTask`/`pending`/`busyTaskId`).
+    pub fn automations_props(&self, machine: &str) -> Value {
+        let state = self.automations.state(machine);
+        let status = match state.and_then(|s| s.status.as_ref()) {
+            None | Some(AutomationsMachineStatus::Loading) => json!({ "kind": "loading" }),
+            Some(AutomationsMachineStatus::Ready { contract, version }) => json!({
+                "kind": "ready",
+                "contract": contract,
+                "version": version,
+            }),
+            Some(AutomationsMachineStatus::Unavailable { reason, detail }) => json!({
+                "kind": "unavailable",
+                "reason": reason.as_str(),
+                "detail": detail,
+            }),
+        };
+        let tasks = state
+            .map(|s| s.tasks.iter().map(automations_task_json).collect::<Vec<_>>())
+            .unwrap_or_default();
+        let empty_dialog = AutomationsDialog::new(machine);
+        let dialog = self.automations_dialogs.get(machine).unwrap_or(&empty_dialog);
+        let cap = match &dialog.capability {
+            AutomationsCapabilityProbe::Ready(cap) => json!({
+                "commands": cap.commands.iter().cloned().collect::<Vec<_>>(),
+            }),
+            _ => Value::Null,
+        };
+        let runs_by_task = dialog
+            .runs
+            .iter()
+            .map(|(task_id, runs)| {
+                let view = match runs {
+                    AutomationsRunsState::Loading => json!({ "status": "loading" }),
+                    AutomationsRunsState::Ready(runs) => json!({
+                        "status": "ready",
+                        "runs": runs.iter().map(automations_run_json).collect::<Vec<_>>(),
+                    }),
+                    AutomationsRunsState::Error(error) => json!({
+                        "status": "error",
+                        "error": error,
+                    }),
+                };
+                (task_id.clone(), view)
+            })
+            .collect::<serde_json::Map<_, _>>();
+        let pending = dialog.pending.as_ref().map(|p| {
+            json!({
+                "taskId": p.task_id,
+                "kind": match p.kind {
+                    PendingAutomationKind::Disable => "disable",
+                    PendingAutomationKind::RunNow => "run-now",
+                    PendingAutomationKind::Delete => "delete",
+                },
+            })
+        });
+        json!({
+            "state": {
+                "status": status,
+                "tasks": tasks,
+            },
+            "cap": cap,
+            "refreshing": self.automations_refreshing.contains(machine),
+            "reconcileBusy": dialog.reconcile_busy,
+            "expandedTasks": dialog.expanded.iter().cloned().collect::<Vec<_>>(),
+            "runsByTask": Value::Object(runs_by_task),
+            "pending": pending,
+            "busyTaskId": dialog.busy_task,
+        })
+    }
+
     /* ------------------------- props building ------------------------ */
 
     /// `MachinesSurfaceFixture` props JSON built from the live store —
@@ -3847,6 +4714,74 @@ fn usage_capability_json(c: &UsageCapability) -> Value {
     })
 }
 
+/* ------------------ automations props serializers (#362) ---------------- */
+//
+// Field names mirror `components/automations_surface.rs`
+// `FixtureProps`/`TaskProps`/`RunProps` verbatim — snake_case
+// throughout (`FixtureProps` itself is `rename_all = "camelCase"`,
+// handled at the `automations_props` top level).
+
+fn automations_schedule_json(s: &crate::automations::AutomationsSchedule) -> Value {
+    json!({
+        "type": s.kind,
+        "every_ms": s.every_ms,
+        "time_of_day": s.time_of_day,
+        "weekdays": s.weekdays.as_ref().map(|d| {
+            d.iter().map(|w| json!(w.round() as u64)).collect::<Vec<_>>()
+        }),
+        "time_zone": s.time_zone,
+        "run_at": s.run_at,
+        "on": s.on,
+        "filter": s.filter.as_ref().map(|f| {
+            f.iter()
+                .map(|(k, v)| (k.clone(), json!(v)))
+                .collect::<serde_json::Map<_, _>>()
+        }),
+    })
+}
+
+fn automations_destination_json(d: &crate::automations::AutomationsDestination) -> Value {
+    json!({
+        "kind": d.kind,
+        "pane_id": d.pane_id,
+        "agent": d.agent,
+        "surface": d.surface,
+    })
+}
+
+fn automations_task_json(t: &AutomationsTask) -> Value {
+    json!({
+        "task_id": t.task_id,
+        "name": t.name,
+        "schedule": automations_schedule_json(&t.schedule),
+        "enabled": t.enabled,
+        "destination": automations_destination_json(&t.destination),
+        "next_run_at": t.next_run_at,
+        "run_count": t.run_count as u64,
+        "missed_total": t.missed_total as u64,
+        "missed_truncated": t.missed_truncated,
+        "driver": {
+            "state": t.driver_state,
+            "detail": t.driver_detail,
+        },
+    })
+}
+
+fn automations_run_json(r: &AutomationsRun) -> Value {
+    json!({
+        "trigger": r.trigger,
+        "scheduled_for": r.scheduled_for,
+        "status": r.status,
+        "derived": r.derived,
+        "created_at": r.created_at,
+        "finished_at": r.finished_at,
+        "result_summary": r.result_summary,
+        "agent_status": r.agent_status,
+        "error_code": r.error_code,
+        "error_message": r.error_message,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4264,5 +5199,141 @@ mod tests {
         );
         // Cached probe — the next `cached_capability` read hits the TTL.
         assert!(host.usage.cached_capability("m1", 2_000).is_some());
+    }
+
+    /* -------------------------- automations surface ------------------ */
+
+    #[test]
+    fn automations_props_empty_state_is_loading() {
+        // Never-resolved machine — `loading` status, empty task list,
+        // null capability, all dialog slots at rest.
+        let host = SurfaceDataHost::new();
+        let props = host.automations_props("m1");
+        assert_eq!(props["state"]["status"], json!({ "kind": "loading" }));
+        assert_eq!(props["state"]["tasks"], json!([]));
+        assert_eq!(props["cap"], Value::Null);
+        assert_eq!(props["refreshing"], json!(false));
+        assert_eq!(props["reconcileBusy"], json!(false));
+        assert_eq!(props["expandedTasks"], json!([]));
+        assert_eq!(props["runsByTask"], json!({}));
+        assert_eq!(props["pending"], Value::Null);
+        assert_eq!(props["busyTaskId"], Value::Null);
+    }
+
+    #[test]
+    fn automations_list_result_readies_with_parsed_tasks() {
+        let mut host = SurfaceDataHost::new();
+        host.automations.begin_refresh("m1", 0);
+        host.automations_list_result(
+            "m1",
+            "herdr-plugins.automations/v1",
+            "1.4.0",
+            &frame(
+                true,
+                json!({
+                    "contract": "herdr-plugins.automations/v1",
+                    "ok": true,
+                    "tasks": [{
+                        "task_id": "t1",
+                        "name": "nightly digest",
+                        "schedule": { "type": "interval", "every_ms": 3600000 },
+                        "enabled": true,
+                        "destination": { "kind": "pane", "pane_id": "p1" },
+                        "run_count": 7,
+                        "next_run_at": "2025-01-01T00:00:00Z",
+                        "driver": { "state": "os-scheduler", "detail": "armed" }
+                    }]
+                }),
+            ),
+        );
+        let props = host.automations_props("m1");
+        assert_eq!(
+            props["state"]["status"],
+            json!({
+                "kind": "ready",
+                "contract": "herdr-plugins.automations/v1",
+                "version": "1.4.0"
+            })
+        );
+        let task = &props["state"]["tasks"][0];
+        assert_eq!(task["task_id"], json!("t1"));
+        assert_eq!(task["run_count"], json!(7));
+        assert_eq!(task["schedule"]["type"], json!("interval"));
+        assert_eq!(task["schedule"]["every_ms"], json!(3600000.0));
+        assert_eq!(task["driver"]["state"], json!("os-scheduler"));
+        assert_eq!(task["driver"]["detail"], json!("armed"));
+        // Chain settled — the inflight slot released (`begin_refresh`
+        // only returns true when it claims the slot).
+        assert!(host.automations.begin_refresh("m1", 1000));
+    }
+
+    #[test]
+    fn automations_list_result_bad_doc_is_list_failed() {
+        // Foreign contract → `automationsListFromDoc` returns None →
+        // `plugin_bad_output` classified → `incompatible` unavailable.
+        let mut host = SurfaceDataHost::new();
+        host.automations.begin_refresh("m1", 0);
+        host.automations_list_result(
+            "m1",
+            "herdr-plugins.automations/v1",
+            "1.4.0",
+            &frame(true, json!({ "contract": "herdr-plugins.other/v9", "tasks": [] })),
+        );
+        let props = host.automations_props("m1");
+        assert_eq!(props["state"]["status"]["kind"], json!("unavailable"));
+        assert_eq!(
+            props["state"]["status"]["reason"],
+            json!("incompatible")
+        );
+    }
+
+    #[test]
+    fn automations_capability_result_foreign_contract_is_incompatible() {
+        let mut host = SurfaceDataHost::new();
+        let bridge = BridgeHost::for_test();
+        host.automations.begin_refresh("m1", 0);
+        host.automations_capability_result(
+            "m1",
+            &frame(true, json!({ "contract": "herdr-plugins.other/v9" })),
+            &bridge,
+        );
+        let props = host.automations_props("m1");
+        assert_eq!(props["state"]["status"]["kind"], json!("unavailable"));
+        assert_eq!(
+            props["state"]["status"]["reason"],
+            json!("incompatible")
+        );
+    }
+
+    #[test]
+    fn automations_surface_capability_result_caches_and_gates_cap() {
+        // `automationsCapability` settle — the parsed doc caches under
+        // the 30 s TTL and the dialog's `cap` slot feeds the fixture's
+        // mutation gating (`commands` allowlist ∩ MUTATION_COMMANDS).
+        let mut host = SurfaceDataHost::new();
+        let bridge = BridgeHost::for_test();
+        host.automations_dialogs
+            .insert("m1".to_string(), AutomationsDialog::new("m1"));
+        assert!(host.automations.begin_capability_probe("m1"));
+        host.automations_surface_capability_result(
+            "m1",
+            &frame(
+                true,
+                json!({
+                    "contract": "herdr-plugins.automations/v1",
+                    "version": "1.4.0",
+                    "commands": ["list", "get", "runs", "set-enabled", "run-now", "delete", "reconcile"],
+                    "schedules": ["interval", "fixed_time", "once", "event"],
+                    "hook_events": []
+                }),
+            ),
+            1_000,
+        );
+        let props = host.automations_props("m1");
+        let commands = props["cap"]["commands"].as_array().unwrap();
+        assert!(commands.iter().any(|c| c == "set-enabled"));
+        // Cached probe — the next `cached_capability` read hits TTL.
+        assert!(host.automations.cached_capability("m1", 2_000).is_some());
+        let _ = bridge;
     }
 }

@@ -402,11 +402,68 @@ simplified renderings are not a reference.
   - Verified: `cargo check`/`cargo test -p ui-cpui` green (276 tests,
     6 new usage gating/props/stale-key tests).
 
+- 2026-12-05 (later still) — `automations` surface wired end-to-end
+  (#362):
+  - `SurfaceDataHost` automations leg ports `AutomationsSurface`'s
+    container chain: `automations: AutomationsStore` (the existing
+    `automations.rs` port — `plugin_list` → enabled →
+    `plugin_herdr_skew` → capability → `list`, 15 s snapshot-refresh
+    throttle, last-good tasks retained on refresh failure),
+    `automations_dialogs` per machine (`AutomationsDialog`: capability
+    probe, expansion + lazy runs, pending confirm, busy flags),
+    `automations_refreshing` (canonical local `useState`),
+    `automations_status` lifecycle map, `automations_notices` →
+    `pushNotice` toast queue.
+  - `ensure_automations` per frame: mounted refresh heartbeat +
+    `refresh_due`; `automationsCapability` probe through the store's
+    30 s/10 s TTL cache; lazy `runs --task <id> --limit 20` for
+    expanded rows (`begin_runs`/`end_runs`/`apply_runs` carry the TS
+    `cancelled` collapse guard).
+  - `automations_sync_machines` = `initAutomations` (online →
+    refresh, offline|disabled → `states.delete` via prune exclusion,
+    first-sight/prune + dialog/refreshing retain); `automations_action`
+    routes `click:Refresh automations`, `click:Reconcile missed
+    runs`, `click:task-toggle:{id}` (disclosure), `click:{Disable|
+    Enable|Run now|Delete}:{task_id}` (button `eventId`), and the
+    `:pending-confirm`/`:pending-cancel` dialog footer.
+  - Mutations mirror `runMutation`: `set-enabled`/`run-now`/`delete`
+    confirm-gated via `open_pending` (Enable mutates directly),
+    `busy_task`/`reconcile_busy` claim, `finally` clears all flags;
+    success pushes the canonical done text (`task enabled`/`task
+    disabled`/`manual run recorded`/`task deleted`) then refreshes;
+    reconcile parses the plugin-reported `materialized` count
+    (`badOutput("reconcile")` on missing/non-numeric) and pushes the
+    "Reconcile: N missed run(s) materialized" notice; failures push
+    `Mutation failed`/`Reconcile failed` + `mutationErrorText`.
+  - `automations_props` serializes the full `FixtureProps` shape —
+    `state.status` tagged union, task rows (schedule `type` key,
+    `run_count`/`missed_total` f64→u64, driver state/detail), `cap`
+    `{commands}` for the fixture's allowlist ∩ `MUTATION_COMMANDS`
+    gating, `runsByTask` tagged views, `pending {taskId, kind}`,
+    `busyTaskId`.
+  - Fixture emit updates (`components/automations_surface.rs`):
+    disclosure canvas records `click:task-toggle:{task_id}` (was
+    evidence-only `click:{label}`); the three row action buttons and
+    both pending-dialog buttons carry `eventId`s so `button.rs`
+    emits the routed `click:{label}:{eventId}` shapes.
+  - `lib.rs` gained `pub mod automations` — the store port existed
+    but was never compiled into the crate; its 23 unit tests now run.
+  - `BridgeHost::for_test()` (`#[cfg(test)]`) extracted from the
+    bridge_host test helper so surface_data tests can drive
+    bridge-taking result handlers.
+  - Recorded diffs: rapid collapse→re-expand can land a stale `runs`
+    result (canonical `runsSeq` guard unported — `apply_runs` only
+    checks current expansion); dialog backdrop/Escape/X dismiss
+    unwired (same gap as sessions/worktrees dialogs).
+  - Verified: `cargo check`/`cargo test -p ui-cpui` green (304 tests,
+    5 new automations gating/props tests).
+
 Still open per §1: §1.3 workspace drag-reorder (connection
 note landed; `closed`→retrying leg recorded; all three sidebar context
 menus + the agent hover card + live organize map landed); §1.4
 rename/drag + ⋯ surface-row → surface-content
-wiring (machines/sessions/agent-details/worktrees/mcp/usage wired; other
+wiring (machines/sessions/agent-details/worktrees/mcp/usage/automations
+wired; other
 kinds still pending placeholders); §1.5 pane drag-swap +
 `WorkspaceContextCard`/`PaneContextCard` body;
 ⌘⌥Arrow chord verified (`pane_focus_chord` + all canonical guards). §1.6 store parity + resize-handle a11y verified + overflow
