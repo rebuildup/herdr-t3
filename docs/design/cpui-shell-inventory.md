@@ -78,6 +78,13 @@ tracker, so its pixels are never presented; Offscreen uses full
 never an accepted GPUI limitation. Blocks §1.5 pane pixels and the L1d
 real-window terminal evidence.
 
+Widened 2026-12-04: a `ui.canvas().paint()` debug rect also produced
+**0 pixels** on the real window — every deferred paint-callback path
+(`ui.canvas`, `ui.custom`/`App::paint`) is invisible while normal
+elements (bg, borders, `ui.text`) composite fine. The defect is in the
+deferred-draw replay/present path shared by canvas+custom, not
+`App::paint` dispatch specifically.
+
 ## 1. Region inventory — canonical vs CPUI product path
 
 ### 1.1 AppShell / window row
