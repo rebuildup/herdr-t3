@@ -1792,27 +1792,31 @@ fn tab_context_menu(
             .children(|ui| {
                 let mut item =
                     |ui: &mut Ui<'_>,
+                     icon_name: Option<IconName>,
                      label: &str,
                      enabled: bool,
                      destructive: bool,
                      on_click: Option<Box<dyn FnOnce()>>| {
+                        let fg = if destructive {
+                            t.destructive
+                        } else {
+                            t.foreground
+                        };
                         let (_, r) = ui
                             .row()
                             .min_h(28.0)
                             .w_fill()
                             .px(8.0)
                             .items_center()
+                            .gap(8.0)
                             .rounded(4.0)
                             .when(enabled, |x| x.hover(|s| s.bg(t.muted)))
                             .when(!enabled, |x| x.opacity(0.5))
                             .children_with_response(|ui| {
-                                ui.text(label.to_string()).text_size(13.0).text_color(
-                                    if destructive {
-                                        t.destructive
-                                    } else {
-                                        t.foreground
-                                    },
-                                );
+                                if let Some(name) = icon_name {
+                                    icon(ui, name, 14.0, fg);
+                                }
+                                ui.text(label.to_string()).text_size(13.0).text_color(fg);
                             });
                         if enabled && r.hovered() {
                             ui.set_cursor(CursorIcon::Pointer);
@@ -1832,7 +1836,7 @@ fn tab_context_menu(
                 };
 
                 // Focus tab — disabled on the already-selected tab.
-                item(ui, "Focus tab", !selected, false, {
+                item(ui, Some(IconName::Mouse), "Focus tab", !selected, false, {
                     let (m2, tid2) = (m.clone(), tid.clone());
                     Some(Box::new(move || {
                         bridge.focus_tab(&m2, &tid2);
@@ -1840,7 +1844,7 @@ fn tab_context_menu(
                 });
                 // Rename… — opens the shared `RenameDialog` via
                 // `bridge.rename` (label from the tab's own info).
-                item(ui, "Rename…", true, false, {
+                item(ui, Some(IconName::Edit), "Rename…", true, false, {
                     let tab_label = view
                         .tabs
                         .iter()
@@ -1855,18 +1859,18 @@ fn tab_context_menu(
                 });
                 // Move left/right — `tab.move` pre-removal insert_index.
                 let idx = index.unwrap_or(0);
-                item(ui, "Move left", idx > 0, false, {
+                item(ui, Some(IconName::ChevronLeft), "Move left", idx > 0, false, {
                     let p = serde_json::json!({"tab_id":tid,"insert_index":idx.saturating_sub(1)});
                     Some(rpc("tab.move", p))
                 });
-                item(ui, "Move right", index.is_some() && !last, false, {
+                item(ui, Some(IconName::ChevronRight), "Move right", index.is_some() && !last, false, {
                     let p = serde_json::json!({"tab_id":tid,"insert_index":idx + 2});
                     Some(rpc("tab.move", p))
                 });
                 ui.column().h(9.0).w_fill().justify_center().children(|ui| {
                     ui.column().h(1.0).w_fill().bg(t.border);
                 });
-                item(ui, "Close tab", true, true, {
+                item(ui, Some(IconName::Close), "Close tab", true, true, {
                     let p = serde_json::json!({"tab_id":tid});
                     Some(rpc("tab.close", p))
                 });
@@ -1918,25 +1922,31 @@ fn pane_context_menu(
             .children(|ui| {
                 let cm2 = ctx_menu.clone();
                 let item = |ui: &mut Ui<'_>,
+                            icon_name: Option<IconName>,
                             label: &str,
                             destructive: bool,
                             on_click: Option<Box<dyn FnOnce()>>| {
+                    let fg = if destructive {
+                        t.destructive
+                    } else {
+                        t.foreground
+                    };
                     let (_, r) = ui
                         .row()
                         .min_h(28.0)
                         .w_fill()
                         .px(8.0)
                         .items_center()
+                        .gap(8.0)
                         .rounded(4.0)
                         .hover(|s| s.bg(t.muted))
                         .children_with_response(|ui| {
+                            if let Some(name) = icon_name {
+                                icon(ui, name, 14.0, fg);
+                            }
                             ui.text(label.to_string())
                                 .text_size(13.0)
-                                .text_color(if destructive {
-                                    t.destructive
-                                } else {
-                                    t.foreground
-                                });
+                                .text_color(fg);
                         });
                     if r.hovered() {
                         ui.set_cursor(CursorIcon::Pointer);
@@ -1956,19 +1966,19 @@ fn pane_context_menu(
                 };
 
                 // Focus — deferred activate drained by the shell.
-                item(ui, "Focus", false, {
+                item(ui, Some(IconName::Mouse), "Focus", false, {
                     let (m2, p2) = (m.clone(), pid.clone());
                     let pa = pending_activate.clone();
                     Some(Box::new(move || {
                         *pa.borrow_mut() = Some((m2, p2));
                     }))
                 });
-                item(ui, "Split right", true, {
+                item(ui, Some(IconName::Compare), "Split right", false, {
                     let p =
                         serde_json::json!({"direction":"right","target_pane_id":pid,"focus":true});
                     Some(rpc("pane.split", p))
                 });
-                item(ui, "Split down", true, {
+                item(ui, Some(IconName::SingleColumn), "Split down", false, {
                     let p =
                         serde_json::json!({"direction":"down","target_pane_id":pid,"focus":true});
                     Some(rpc("pane.split", p))
@@ -1976,15 +1986,21 @@ fn pane_context_menu(
                 ui.column().h(9.0).w_fill().justify_center().children(|ui| {
                     ui.column().h(1.0).w_fill().bg(t.border);
                 });
-                item(ui, if zoomed { "Unzoom" } else { "Zoom" }, false, {
-                    let p = serde_json::json!({"pane_id":pid});
-                    Some(rpc("pane.zoom", p))
-                });
+                item(
+                    ui,
+                    Some(IconName::Expand),
+                    if zoomed { "Unzoom" } else { "Zoom" },
+                    false,
+                    {
+                        let p = serde_json::json!({"pane_id":pid});
+                        Some(rpc("pane.zoom", p))
+                    },
+                );
                 // Details… — opens the docked `agent-details` surface in
                 // the right panel (issue #922), not a dialog. The open
                 // is recorded on `bridge.open_surface` and drained by
                 // the shell into the scope's `RightPanelStore`.
-                item(ui, "Details…", false, {
+                item(ui, Some(IconName::Info), "Details…", false, {
                     let surf = bridge.open_surface.clone();
                     let p2 = pid.clone();
                     Some(Box::new(move || {
@@ -1993,7 +2009,7 @@ fn pane_context_menu(
                 });
                 // Copy output… — opens `PaneCopyDialog` (range-candidate
                 // copy of the pane's transcript/scrollback).
-                item(ui, "Copy output…", false, {
+                item(ui, Some(IconName::Copy), "Copy output…", false, {
                     let cp = bridge.copy_pane.clone();
                     let (m2, p2) = (m.clone(), pid.clone());
                     Some(Box::new(move || {
@@ -2003,7 +2019,7 @@ fn pane_context_menu(
                 ui.column().h(9.0).w_fill().justify_center().children(|ui| {
                     ui.column().h(1.0).w_fill().bg(t.border);
                 });
-                item(ui, "Close pane", true, {
+                item(ui, Some(IconName::Close), "Close pane", true, {
                     let p = serde_json::json!({"pane_id":pid});
                     Some(rpc("pane.close", p))
                 });
