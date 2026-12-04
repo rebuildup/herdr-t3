@@ -40,6 +40,9 @@ const SIDEBAR_DEFAULT_WIDTH: f32 = 256.0; // 16rem
 const SIDEBAR_MIN_WIDTH: f32 = 208.0; // 13 * 16
 const MAIN_CONTENT_MIN_WIDTH: f32 = 640.0; // 40 * 16
 const HEADER_HEIGHT: f32 = 52.0; // --workspace-topbar-height
+/// `--workspace-titlebar-control-size` (1.75rem) — SidebarControl and
+/// header icon buttons.
+const TITLEBAR_CONTROL_PX: f32 = 28.0;
 const CANVAS_PAD: f32 = 8.0; // canvas `p-2`
 const PANEL_DEFAULT_WIDTH: f32 = 540.0;
 const PANEL_MIN_WIDTH: f32 = 360.0;
@@ -799,24 +802,42 @@ impl ShellView {
         if bridge.copy_session.borrow().is_some() {
             crate::pane_copy::render_overlay(ui, &bridge.copy_session);
         }
-        // `SidebarControl` — floating ghost PanelLeft trigger at the
-        // top-left (traffic-light inset), toggles the sidebar column.
-        // Rendered as an overlay so it floats over sidebar/content.
+        // `SidebarControl` — floating ghost trigger at
+        // `left: --workspace-controls-left; top: --workspace-controls-top`
+        // inside a `--workspace-topbar-height` row (`items-center`),
+        // `ml-px`. The icon mirrors `SidebarTrigger`: `PanelLeftClose`
+        // while open, `PanelLeft` while closed. Rendered as an overlay
+        // so it floats over sidebar/content; chrome geometry stays the
+        // recorded macOS approximation until WindowChrome is wired.
         {
             let pending = self.sidebar_toggle_pending.clone();
+            let sidebar_open = self.sidebar_open;
             let hover_bg = ui.theme().muted;
             let icon_fg = ui.theme().muted_foreground;
-            ui.overlay(cpui::Place::At(90.0, 14.0)).children(|ui| {
+            // controls-left ≈ traffic-light inset (90) on macOS,
+            // safe-area+12 elsewhere; +1 for `ml-px`. y centers the
+            // 28px control in the 52px topbar row.
+            let controls_left = if cfg!(target_os = "macos") { 90.0 } else { 12.0 };
+            let trigger_x = controls_left + 1.0;
+            let trigger_y = (HEADER_HEIGHT - TITLEBAR_CONTROL_PX) / 2.0;
+            ui.overlay(cpui::Place::At(trigger_x, trigger_y)).children(|ui| {
                 let (_, r) = ui
                     .row()
-                    .w(28.0)
-                    .h(28.0)
+                    .w(TITLEBAR_CONTROL_PX)
+                    .h(TITLEBAR_CONTROL_PX)
                     .items_center()
                     .justify_center()
                     .rounded(6.0)
                     .hover(move |s| s.bg(hover_bg))
                     .children_with_response(|ui| {
-                        icon(ui, IconName::Sidebar, 16.0, icon_fg);
+                        // PanelLeftClose ↔ IconName::SidebarCollapsed,
+                        // PanelLeft ↔ IconName::Sidebar (icon-ledger).
+                        let name = if sidebar_open {
+                            IconName::SidebarCollapsed
+                        } else {
+                            IconName::Sidebar
+                        };
+                        icon(ui, name, 16.0, icon_fg);
                     });
                 if r.hovered() {
                     ui.set_cursor(CursorIcon::Pointer);
@@ -3095,9 +3116,10 @@ fn right_panel(
                         .rounded(6.0)
                         .hover(|s| s.bg(theme.muted))
                         .children_with_response(|ui| {
-                            // PanelRightClose has no IconName variant —
-                            // ArrowRight approximates the collapse glyph.
-                            icon(ui, IconName::ArrowRight, 15.0, theme.muted_foreground);
+                            // `PanelLeftCloseIcon` size-3.5 — same
+                            // `IconName::SidebarCollapsed` approximation
+                            // as the SidebarControl open state.
+                            icon(ui, IconName::SidebarCollapsed, 14.0, theme.muted_foreground);
                         });
                     if hide.hovered() {
                         ui.set_cursor(CursorIcon::Pointer);

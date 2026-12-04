@@ -173,9 +173,31 @@ simplified renderings are not a reference.
     chased.
   - §2.6 same-state re-run against the new interaction layer
     (`e3b348a2` pane menus / panel add flow / PaneCopyDialog) is now
-    landed — see `docs/design/evidence/shell-matrix/`.
+    landed — see `docs/design/evidence/shell-matrix/`;
+    `scripts/compare-shell-matrix.py` reproduces the per-scenario
+    parity table (mean-abs diff, sidebar-band luminance, lit fraction)
+    from the raw PNGs.
 
-Still open per §1: §1.1 `SidebarControl` trigger; §1.3 connection
+- 2026-12-04 (later) — `agent-details` surface + `SidebarControl`:
+  - `agent-details` surface content wired (`75ae0139`):
+    `SurfaceDataHost::ensure_agent_details` ports `usePaneDiagnostics`
+    (issue #390 hook behind the #922 surface): whitelisted
+    `pane.process_info` always, `agent.explain` + `agent.read`
+    (30 lines, strip_ansi) only for agent panes; once per
+    `(machine, paneId, isAgent)` signature, dep-flip and pane-closed
+    resets match the canonical effect. `agent_details_surface` renders
+    the canonical tree — `SurfaceEmpty` fallback, badge header,
+    Details/Process/Agent-state sections.
+  - `SidebarControl` trigger completed: overlay at
+    controls-left/`ml-px` centered in the 52px topbar (28px control),
+    icon swaps `IconName::Sidebar` ↔ `IconName::SidebarCollapsed` with
+    `sidebar_open` matching `SidebarTrigger`'s
+    `PanelLeft`/`PanelLeftClose`; the panel "Hide panel" button uses
+    the same `SidebarCollapsed` glyph for canonical
+    `PanelLeftCloseIcon` (icon-map entry deferred→approx). Tooltip and
+    `aria-pressed` recorded as unported.
+
+Still open per §1: §1.3 connection
 note + context menus/dialogs/drag + live organize map; §1.4
 `ContextCardTrigger` + rename/drag + ⋯ surface-row → surface-content
 wiring (agent-details wired; other kinds still pending placeholders); §1.5 pane drag-swap + `WorkspaceContextCard` + ⌘⌥Arrow chord
@@ -284,7 +306,7 @@ polish.
 | --- | --- | --- |
 | `SidebarProvider` + resizable offcanvas `Sidebar` (min 208, max `window-640`, default 256, persisted `herdr-t3:sidebar-width`, open flag `herdr-t3:sidebar-open`) | `ui.resizable` split, same metrics/persistence (`shell.rs`) | keep — verify brand-width min approximation is recorded |
 | `SidebarRail` (5px hit, 1px line, dbl-click reset) | engine `resizable` splitter | keep; dbl-click reset is a recorded gap (no engine hook) |
-| Floating `SidebarControl` trigger (fixed, ⌘B) | ⌘B chord toggles; **no visible trigger** | MISSING — needs the fixed trigger + tooltip |
+| Floating `SidebarControl` trigger (fixed, ⌘B, ghost `PanelLeft`/`PanelLeftClose` by `isOpen`, tooltip "Toggle main sidebar (⌘B)") | overlay trigger at controls-left/topbar-center, state-swapped `IconName::Sidebar`/`SidebarCollapsed`, ⌘B chord | implemented — tooltip + `aria-pressed` unported (no row-level a11y/hover-tooltip API); chrome geometry stays the macOS approximation until WindowChrome wiring |
 | macOS traffic-light inset (`--workspace-controls-left`) / Windows WCO | L1a vendored titlebar; header drag regions | partial — verify inset parity in proof |
 
 ### 1.2 Sidebar chrome header (`SidebarChromeHeader`, 52px)
