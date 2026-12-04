@@ -1063,6 +1063,19 @@ fn pane_actions_menu(
     let m = machine.to_string();
     let t = cx.tokens;
 
+    // Outside-press dismissal: a full-window layer under the menu swallows
+    // the first press anywhere off the panel and closes the dropdown —
+    // the canonical `DropdownMenu` light-dismiss behavior.
+    ui.overlay(cpui::Place::Fill).children(|ui| {
+        let (_, r) = ui
+            .column()
+            .w_fill()
+            .h_fill()
+            .children_with_response(|_| {});
+        if r.clicked() {
+            cx.pane_menu = None;
+        }
+    });
     ui.overlay(cpui::Place::Anchored {
         anchor,
         side: cpui::Side::Bottom,
