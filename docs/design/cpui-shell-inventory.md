@@ -81,9 +81,17 @@ real-window terminal evidence.
 Widened 2026-12-04: a `ui.canvas().paint()` debug rect also produced
 **0 pixels** on the real window — every deferred paint-callback path
 (`ui.canvas`, `ui.custom`/`App::paint`) is invisible while normal
-elements (bg, borders, `ui.text`) composite fine. The defect is in the
-deferred-draw replay/present path shared by canvas+custom, not
-`App::paint` dispatch specifically.
+elements (bg, borders, `ui.text`) composite fine. Isolation: `ui.text`
+inside the same `overflow_hidden` pane cell paints correctly, and a
+canvas in the unclipped header row also fails — so it is not clip
+geometry; it is the deferred-callback draw path itself. Prime suspect:
+`frame.within(visible)` sets `frame.limit` while paint callbacks may
+emit draws in a different coordinate space, or `limit` handling in
+`cpui-render` drops callback-issued ops — normal elements bypass
+`within` by passing clip per draw call. Fix area: deferred paint
+(`Content::Drawing` replay / `Content::Custom` → `App::paint`) in
+`vendor/cpui`/`vendor/cpui-render` — never an accepted GPUI limitation.
+Blocks §1.5 pane pixels and the L1d real-window terminal evidence.
 
 ## 1. Region inventory — canonical vs CPUI product path
 
