@@ -6,27 +6,24 @@
 //! diffs vs `src/` are recorded in `docs/migration/cpui-components.md`.
 
 pub mod agent_organize;
-=======
 pub mod artifacts;
 pub mod automations;
->>>>>>> d2254c62 (ui-cpui: declare previously-dead surface store modules)
 pub mod bridge_host;
 pub mod checkpoints;
 pub mod components;
 pub mod context_card;
-<<<<<<< HEAD
-=======
 pub mod controls;
 pub mod conversations;
->>>>>>> d2254c62 (ui-cpui: declare previously-dead surface store modules)
 pub mod forensics;
 pub mod git;
 pub mod handoffs;
 pub mod host;
 pub mod inbox;
+pub mod inbox_view;
 pub mod local_storage;
 pub mod machines;
 pub mod manifest;
+pub mod mcp;
 pub mod motion_a11y;
 pub mod mount;
 pub mod observe;
