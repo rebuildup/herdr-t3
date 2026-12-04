@@ -146,17 +146,24 @@ record_pid "$APP_PID" hoxay-cpui
 sleep "$(python3 -c "print($SETTLE_MS/1000)")"
 kill -0 "$APP_PID" 2>/dev/null || fail "hoxay-cpui exited during settle; log: $APP_LOG"
 
-osascript <<'OSA' || fail "could not raise hoxay-cpui window (Accessibility permission?)"
-tell application "System Events"
-  set procs to every process whose name is "hoxay-cpui"
-  if (count of procs) is 0 then error "hoxay-cpui process not found"
-  set frontmost of item 1 of procs to true
-end tell
-OSA
+# Raise via AXUIElement — System Events does not register bare
+# executables (`cpui::Options::new("hoxay")` has no bundle identity),
+# but the AX application element works on any pid with windows
+# (same mechanism as scripts/cpui-macos-verify.swift).
+AX_PID="$APP_PID" swift - <<'SWIFT' || echo "capture-cpui: warning — AX raise failed (Accessibility permission?)" >&2
+import Cocoa
+import ApplicationServices
+let pid = pid_t(ProcessInfo.processInfo.environment["AX_PID"]!)!
+let app = AXUIElementCreateApplication(pid)
+AXUIElementSetAttributeValue(app, "AXFrontmost" as CFString, true as CFTypeRef)
+AXUIElementSetAttributeValue(app, "AXMain" as CFString, true as CFTypeRef)
+var winRef: CFTypeRef?
+if AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &winRef) == .success,
+   let win = (winRef as? [AXUIElement])?.first {
+    AXUIElementPerformAction(win, kAXRaiseAction as CFString)
+}
+SWIFT
 sleep 1
-
-FRONTMOST="$(osascript -e 'tell application "System Events" to get name of first process whose frontmost is true' 2>/dev/null || true)"
-[[ "$FRONTMOST" == "hoxay-cpui" ]] || echo "capture-cpui: warning — frontmost is '$FRONTMOST', not hoxay-cpui" >&2
 
 mkdir -p "$OUT"
 # Occlusion-proof capture: `-l<windowid>` grabs only the hoxay-cpui
