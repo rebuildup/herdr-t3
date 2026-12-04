@@ -374,12 +374,13 @@ structurally instead. L1b NOT ESTABLISHED — interactive features now
 largely ported (⋯ dropdown with icons, all four context menus with
 icons + clipboard items, RenameDialog + inline tab rename,
 PaneMessageDialog/PaneCopyDialog, canvas session states, agent hover
-card); remaining: inbox organize wiring (live organize map + agent
-menu organize section), `ContextCardTrigger`/`WorkspaceContextCard`
-(L3 composites), drag interactions (workspace/tab/pane reorder+swap —
-no CPUI DnD primitive), overflow chevrons (vertical-only scroll),
-remaining surface contents, connection-note `closed` leg, detail
-polish.
+card, focused-pane `PaneStatusDetail` tooltip, connection-note
+`closed`→"retrying" leg via `bridge_connection`); remaining: inbox
+organize wiring (live organize map + agent menu organize section),
+`ContextCardTrigger`/`WorkspaceContextCard` (L3 composites), drag
+interactions (workspace/tab/pane reorder+swap — no CPUI DnD
+primitive), overflow chevrons (vertical-only scroll), remaining
+surface contents, detail polish.
 
 ## 1. Region inventory — canonical vs CPUI product path
 
@@ -406,7 +407,7 @@ polish.
 | Canonical | CPUI today | Verdict |
 | --- | --- | --- |
 | Fixed header: search `SidebarInput` (type=search, Escape clears, X clear button) + `SidebarHeaderIconButton` "New workspace" (SquarePen icon) + hairline | `search_block` — `ui.text_input` search (clearable) + 28px new-workspace `icon` button (online→local→first target) + hairline | implemented — Escape-clear/X-clear glyph and type=search semantics approximated by `clearable` |
-| Connection note (`Connecting to herdr…` / `Bridge disconnected — retrying…`) | `!bridge_ready()` → "Connecting to herdr…" at canonical metrics (`px-2 py-2 text-2xs sidebar-muted-foreground`) | implemented — the `closed`→"retrying" leg needs hub connection-state (recorded gap) |
+| Connection note (`Connecting to herdr…` / `Bridge disconnected — retrying…`) | `bridge_connection()` maps the local machine's `machine_status` onto the canonical tri-state (`online`→open, `connecting`/`reconnecting`→connecting, else closed); note renders for both non-open legs at canonical metrics | implemented — local-session status is the CPUI bridge-reachability analogue (in-process hub has no single WS link) |
 | Empty states: `No workspaces found` (search), `No workspaces yet` + CTA (bridge open, snapshots settled) | `center_note` "No workspaces found" + `empty_state` "No workspaces yet" with bordered New-workspace CTA (`snapshots_pending` gate) | implemented |
 | Workspace list: **flat** when ≤1 machine or searching; **machine folder groups** when >1 machine (folder header: Monitor/WifiOff icon + label + count + chevron, collapse toggle, hover "+" new-workspace, context menu Connect/Disconnect/New workspace here) | `grouped = !searching && machines.len() > 1`; `folder_header` — Monitor/WifiOff + label + count + chevron + collapse toggle + hover "+" + secondary-click `folder_context_menu` (Connect→`machine_connect` when offline / Disconnect→`machine_disconnect` otherwise, "New workspace here"→`workspace.create`+`focus`; item icons Wifi/WifiOff/Edit — Unplug/SquarePen approximations) | implemented — "+" hit-target folded into row |
 | `WorkspaceRow`: two-line row — `AgentIdentityIcon` sm + title (`workspaceTitle` incl. branch) + meta (`branch · {t}t · {p}p · machine label` on flat rows); active = `bg-sidebar-row-active` + medium + light ring; click → `selectWorkspace` + focus handoff; context menu (Focus/Rename/New workspace here/Copy ID/Close) | two-line row + status icon + meta; click → select+navigate; context menu canonical order (Focus/Rename…/New workspace here/Copy workspace ID/Close) with item icons (Mouse/Edit/Edit/Copy/Close approximations) | implemented — Copy workspace ID via `ui.copy_text`; Rename… opens RenameDialog |

@@ -688,6 +688,26 @@ impl BridgeHost {
         self.ready_marked
     }
 
+    /// Canonical `bridge.connection` analogue (`"connecting" | "open" |
+    /// "closed"`, api.ts `onStatus`) for the sidebar connection note
+    /// (#1015): the local machine's `machine_status` is the CPUI
+    /// bridge's reachability signal — `online` maps to `open`,
+    /// `connecting`/`reconnecting` to `connecting`, every other status
+    /// (offline/error/auth/unreachable/disabled) to `closed`.
+    pub fn bridge_connection(&self) -> &'static str {
+        let status = self
+            .machines
+            .iter()
+            .find(|m| m.id.as_deref() == Some(LOCAL_MACHINE))
+            .and_then(|m| m.status.as_deref())
+            .unwrap_or("connecting");
+        match status {
+            "online" => "open",
+            "connecting" | "reconnecting" => "connecting",
+            _ => "closed",
+        }
+    }
+
     pub fn selected_machine(&self) -> Option<String> {
         self.hub.selected()
     }
