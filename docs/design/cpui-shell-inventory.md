@@ -301,26 +301,33 @@ simplified renderings are not a reference.
     Copy workspace ID (`ui.copy_text` — the earlier "no clipboard API"
     note was stale; `pane_copy`/`terminal_host` already use it):
     Focus/Rename…/New workspace here/Copy workspace ID/Close.
-  - AgentRow context menu landed minus the organize section:
+  - AgentRow context menu landed with the organize section:
     secondary click opens Focus (select+navigate+`pane.focus`),
     Details… (`agent-details:{pane}`, hidden without a pane),
-    Copy pane/workspace ID. The plugin-backed organize items
-    (Restore/Settle/Snooze + unavailable reason) stay unported —
-    `InboxStore` has no view wiring yet; recorded, not faked.
+    the plugin-backed organize items (Restore/Settle/Snooze
+    presets or the unavailable-reason row, driven by
+    `inbox_view.rs`), Copy pane/workspace ID.
   - `AgentHoverCard` landed: hovering an agent row publishes the
     card props + anchor each frame (per-frame reset → hides on
     leave), rendered right-anchored via the component-harness
     `render_agent_hover_card`. Approximations recorded: immediate
     show (no canonical open delay), solid popover surface (no
     glass/backdrop), no 16px side offset.
+  - Workspace close confirmation landed: the context-menu Close
+    item gates on `settings.general.confirmCloseWorkspace` +
+    `pane_count > 0` (canonical `requestClose`, issue #85) and opens
+    a centered dialog — "Close workspace" title, quoted
+    `workspaceTitle` + pluralised pane count, Cancel ghost +
+    destructive confirm → `workspace.close`; Escape/backdrop
+    dismiss, vanished workspace drops the dialog.
 
 Still open per §1: §1.3 workspace drag-reorder +
 live organize map + AgentRow organize section (connection
 note landed; `closed`→retrying leg recorded; all three sidebar context
 menus + the agent hover card landed); §1.4
 `ContextCardTrigger` + rename/drag + ⋯ surface-row → surface-content
-wiring (machines/sessions/agent-details/worktrees wired; other kinds
-still pending placeholders); §1.5 pane drag-swap + `WorkspaceContextCard`;
+wiring (machines/sessions/agent-details/worktrees/mcp wired; other
+kinds still pending placeholders); §1.5 pane drag-swap + `WorkspaceContextCard`;
 ⌘⌥Arrow chord verified (`pane_focus_chord` + all canonical guards). §1.6 store parity + resize-handle a11y verified + overflow
 chevrons + pane-scoped disabled states.
 
@@ -454,7 +461,7 @@ reorder+swap — no CPUI DnD primitive), overflow chevrons
 | Workspace list: **flat** when ≤1 machine or searching; **machine folder groups** when >1 machine (folder header: Monitor/WifiOff icon + label + count + chevron, collapse toggle, hover "+" new-workspace, context menu Connect/Disconnect/New workspace here) | `grouped = !searching && machines.len() > 1`; `folder_header` — Monitor/WifiOff + label + count + chevron + collapse toggle + hover "+" + secondary-click `folder_context_menu` (Connect→`machine_connect` when offline / Disconnect→`machine_disconnect` otherwise, "New workspace here"→`workspace.create`+`focus`; item icons Wifi/WifiOff/Edit — Unplug/SquarePen approximations) | implemented — "+" hit-target folded into row |
 | `WorkspaceRow`: two-line row — `AgentIdentityIcon` sm + title (`workspaceTitle` incl. branch) + meta (`branch · {t}t · {p}p · machine label` on flat rows); active = `bg-sidebar-row-active` + medium + light ring; click → `selectWorkspace` + focus handoff; context menu (Focus/Rename/New workspace here/Copy ID/Close) | two-line row + status icon + meta; click → select+navigate; context menu canonical order (Focus/Rename…/New workspace here/Copy workspace ID/Close) with item icons (Mouse/Edit/Edit/Copy/Close approximations) | implemented — Copy workspace ID via `ui.copy_text`; Rename… opens RenameDialog |
 | Workspace drag-reorder (`workspace.move`) | absent | interaction gap — record (HTML5 DnD has no CPUI equivalent yet; same class as pane drag-swap) |
-| Rename dialog / close confirm dialog | `RenameDialog` ported (workspace/tab/pane via `bridge.rename`); inline tab rename (double-click) | implemented — close-confirm dialog remains |
+| Rename dialog / close confirm dialog | `RenameDialog` ported (workspace/tab/pane via `bridge.rename`); inline tab rename (double-click); `confirmClose` dialog gated on `getGeneralSettings().confirmCloseWorkspace` + `pane_count > 0` — title "Close workspace", quoted title + pane count (pluralised), Cancel ghost + destructive "Close workspace" → `workspace.close` | implemented — close-confirm dialog ported (`confirm_close_dialog` in `sidebar.rs`, setting read per frame from `herdr-t3:settings:general`) |
 | Agents shelves: bottom dock (md+) / inline (<md) — Attention/Done/Working/Idle/Snoozed/Settled `CollapsibleSectionHeader`s (chevron+label+count, persisted `herdr-t3:sidebar:agents:{section}`, attention default open), `AgentRow`s (identity glyph + context line + work-target line + meta), `ShowMoreButton` progressive disclosure, route-agent pinning | `agent_model` (`collect_agent_entries`+`partition_agents`+signature counts+route pin) + `agents_dock`/`shelf`/`agent_row` + `SidebarView` shelf persistence via `LocalStorage` | implemented — organize map is the live `InboxView` projection (plugin-backed) |
 | `AgentRow` context menu + `AgentHoverCard` tooltip + organize actions (plugin-backed) | context menu (Focus/Details…/organize section/Copy pane+workspace ID) + hover card overlay reusing `render_agent_hover_card` (anchored right of row, popover surface — no glass/offset/delay approximations recorded) | implemented — `inbox_view.rs` driver wires `InboxStore` into the frame loop (`plugin_list`→skew→`capability`→`list` per machine, 15s throttle + online-transition/forced refresh, `inb-` rpc_result claims, #173 legacy migration with snooze→settle `usage` downgrade, mutation/migration failure toasts); organize section shows Restore/Settle/Snooze presets or the unavailable-reason row — presets flatten the canonical `ContextMenuSub` into sibling items (recorded approximation); snoozed rows append `until {iso-slice}` meta from the surviving organize record |
 | `SidebarChromeFooter`: attention aggregate (blocked count → first blocked workspace) + Settings icon | `footer` — blocked-workspace aggregate (count badge → first blocked) + Settings row | implemented |
@@ -492,7 +499,7 @@ reorder+swap — no CPUI DnD primitive), overflow chevrons
 | Panel renders when `isOpen` **even with zero surfaces** → `PanelEmptyState` "Open a surface" launcher | renders on `is_open` always; zero surfaces → `panel_empty_state` launcher rows (canonical 17-action order) | implemented |
 | Tab bar = 52px row: scrollable chip tabs (`h-6` chips, icon+`max-w-36 truncate` title, active accent+ring, × `icon-xs`), overflow chevrons, "+" add `Menu` (17 surfaces, git/agent-details pane-scoped + disabled), "Hide panel" `icon-xs` | 52px tab bar — canonical chip metrics (h-6, pl-1/pr-1.5, gap-0.5, inner px-1.5 py-0.5, icon 14, title 12px max-w-36 clip, × 24px/12px always painted per tab_strip convention), "+"/hide 24px `icon-xs` boxes, canonical paddings; "+" `panel_add_menu` (17-order, anchored, light-dismiss) + "Hide panel" `SidebarCollapsed` glyph | implemented — horizontal scroll/overflow chevrons + tab drag-reorder + × hover-reveal gating remain (cpui scroll is vertical-only; recorded diffs) |
 | All surfaces stay mounted (hidden inactive) — scroll/selection survives | data pumps stay live for every open surface; only the active surface paints | implemented |
-| Surface contents — 17 kinds; canonical `WorktreesSurface` (#114/#333): `worktree.list` keyed by `{workspace_id}`/`{cwd}` request key, entry rows (Open/Focus/Remove, `eventId`=path), remove-confirm dialog + force `Switch`, create form (branch/base/label → `worktree.create`), keyed `confirmRemove`/`busy`/`createDisabled` parity | `worktrees` wired end-to-end — `SurfaceDataHost::ensure_worktrees`/`worktrees_action`/`worktrees_props` + `components/worktrees_surface.rs` port (real `ui.text_input` create fields in `MountCx.worktrees`, scope-keyed; `worktrees_retain_scope` per frame = unmount parity); machines/sessions/agent-details already wired; remaining 13 kinds still placeholders | implemented for worktrees — remaining kinds pending |
+| Surface contents — 17 kinds; canonical `WorktreesSurface` (#114/#333): `worktree.list` keyed by `{workspace_id}`/`{cwd}` request key, entry rows (Open/Focus/Remove, `eventId`=path), remove-confirm dialog + force `Switch`, create form (branch/base/label → `worktree.create`), keyed `confirmRemove`/`busy`/`createDisabled` parity | `worktrees` + `mcp` wired end-to-end — worktrees: `SurfaceDataHost::ensure_worktrees`/`worktrees_action`/`worktrees_props` + `components/worktrees_surface.rs` port (real `ui.text_input` create fields in `MountCx.worktrees`, scope-keyed; `worktrees_retain_scope` per frame = unmount parity); mcp: `ensure_mcp`/`mcp_action`/`mcp_props` + `mcp_sync_machines` (`initMcp` lifecycle) over the existing `mcp.rs` `McpStore` port, `McpSurfaceFixture` render; machines/sessions/agent-details already wired; remaining 12 kinds still placeholders | implemented for worktrees+mcp — remaining kinds pending |
 | `ownsDesktopTitleBar` on Electron wide → drag region + WCO inset + fixed controls strip | n/a decision needed for CPUI window chrome (L1a) | contract decision — record |
 | Narrow sheet mode (`max-width: 980px`) | deferred divergence already recorded | keep recorded |
 | Resize handle: absolute left-edge 4px strip, `role=separator`, drag + ArrowLeft/Right ±16 (Shift ±48), `aria-valuemin/max/now`, persist on release | engine `ui.resizable` — `Role::Splitter` + accesskit numeric (value/min/max/step=16), drag + arrow keys, persist on release | implemented — Shift ±48 step unported (engine STEP fixed at 16) |

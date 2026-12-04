@@ -30,6 +30,10 @@ use crate::machines::{
     MachinesMachineState, MachinesMachineStatus, MachinesStore, MachinesSurfaceState,
     MACHINES_PLUGIN_ID,
 };
+use crate::mcp::{
+    capability_ok as mcp_capability_ok, classify_mcp_error, mcp_capability_from_doc,
+    McpMachineStatus, McpStore, McpUnavailableReason, MCP_PLUGIN_ID,
+};
 use crate::router::Router;
 use crate::sessions::{
     classify_sessions_error, describe_sessions_error, resolve_session_binding_target,
@@ -83,6 +87,10 @@ enum PendingCall {
         scope: String,
         method: &'static str,
     },
+    /// `plugin_list` step of the mcp refresh chain (#454).
+    McpPluginList { machine: String },
+    /// `capability` step — terminal read of the mcp refresh chain.
+    McpCapability { machine: String },
 }
 
 /// `usePaneDiagnostics` slot for one `agent-details:{pane}` surface
@@ -298,6 +306,16 @@ pub struct SurfaceDataHost {
     agent_details: HashMap<String, AgentDetailsDiag>,
     /// `WorktreesSurface` UI state per right-panel scope.
     worktrees_ui: HashMap<String, WorktreesUiState>,
+    /// MCP diagnostics store (`mcp.ts` port, issue #454) — plugin
+    /// discovery → `capability` document per machine.
+    mcp: McpStore,
+    /// Machines with a user-initiated refresh in flight — the
+    /// surface's `refreshing` prop (canonical local `useState`,
+    /// distinct from the store's own inflight dedup).
+    mcp_refreshing: HashSet<String>,
+    /// Last seen `MachineInfo.status` per machine for the mcp
+    /// lifecycle wiring (`initMcp` online-transition arm).
+    mcp_status: HashMap<String, String>,
 }
 
 impl SurfaceDataHost {
@@ -518,6 +536,12 @@ impl SurfaceDataHost {
             }
             PendingCall::WorktreesMutation { scope, method } => {
                 self.worktrees_mutation_result(&scope, method, frame);
+            }
+            PendingCall::McpPluginList { machine } => {
+                self.mcp_plugin_list_result(&machine, frame, bridge);
+            }
+            PendingCall::McpCapability { machine } => {
+                self.mcp_capability_result(&machine, frame);
             }
         }
     }
@@ -2291,6 +2315,230 @@ impl SurfaceDataHost {
         })
     }
 
+    /* ---------------------- mcp surface (#454) ---------------------- */
+
+    /// `McpSurface` mount effect — `state.status.kind === "loading"`
+    /// → `refreshMcp(machine)`. The store's inflight dedup makes
+    /// per-frame repeats no-ops; `ready`/`unavailable` verdicts hold
+    /// until a lifecycle event or manual refresh (canonical parity —
+    /// there is no poll).
+    pub fn ensure_mcp(&mut self, bridge: &BridgeHost, machine: &str, now_ms: u64) {
+        let loading = match self.mcp.state(machine) {
+            None => true, // TS `EMPTY` — `{kind:"loading"}`.
+            Some(s) => matches!(s.status, None | Some(McpMachineStatus::Loading)),
+        };
+        if !loading || self.mcp.is_refreshing(machine) {
+            return;
+        }
+        self.start_mcp_refresh(bridge, machine, now_ms);
+    }
+
+    /// `refreshMcp` step 0 — the TS inflight dedup plus the "reset to
+    /// loading unless already ready" transition, then `plugin_list`.
+    fn start_mcp_refresh(&mut self, bridge: &BridgeHost, machine: &str, now_ms: u64) {
+        if !self.mcp.begin_refresh(machine, now_ms) {
+            return;
+        }
+        let id = self.call_id("mcp-list");
+        self.pending.insert(
+            id.clone(),
+            PendingCall::McpPluginList {
+                machine: machine.to_string(),
+            },
+        );
+        let frame = json!({
+            "type": "plugin_list",
+            "id": id,
+            "machine": machine,
+        });
+        let _ = bridge.send_client_frame(frame);
+    }
+
+    /// `initMcp` lifecycle — once per frame beside the sessions sync:
+    /// `onMachines` prune + first-sight refresh, `onMachineStatus`
+    /// online → refresh / offline|disabled → drop state.
+    pub fn mcp_sync_machines(&mut self, bridge: &BridgeHost, now_ms: u64) {
+        let mut keep = HashSet::new();
+        let mut transitions = Vec::new();
+        for m in &bridge.machines {
+            let Some(id) = m.id.clone() else { continue };
+            let status = m.status.clone().unwrap_or_default();
+            if matches!(status.as_str(), "offline" | "disabled") {
+                // `states.delete(machine.id)` + emit.
+                self.mcp.remove(&id);
+                self.mcp_status.insert(id, status);
+                continue;
+            }
+            keep.insert(id.clone());
+            let prev = self.mcp_status.insert(id.clone(), status.clone());
+            // First sight counts as a transition — canonical
+            // `onMachines` refreshes every never-resolved machine.
+            if (prev.is_none() || prev.as_deref() != Some(status.as_str()))
+                && status == "online"
+            {
+                transitions.push(id);
+            }
+        }
+        self.mcp.prune(&keep);
+        self.mcp_status.retain(|m, _| keep.contains(m));
+        for machine in transitions {
+            // `refreshMcp` — dedup'd; covers both the online arm and
+            // the first-sight `onMachines` arm.
+            self.start_mcp_refresh(bridge, &machine, now_ms);
+        }
+    }
+
+    /// `click:Refresh mcp` — the surface's manual refresh: canonical
+    /// sets `refreshing` for the promise's duration; the store dedup
+    /// returns the in-flight chain when one exists.
+    pub fn mcp_action(&mut self, bridge: &BridgeHost, machine: &str, event: &str, now_ms: u64) {
+        if event != "click:Refresh mcp" {
+            return;
+        }
+        self.mcp_refreshing.insert(machine.to_string());
+        // `refreshMcp` dedups on inflight — when a chain is already
+        // running the manual flag still clears at its settle via
+        // `mcp_settle`; otherwise start a fresh one.
+        if !self.mcp.is_refreshing(machine) {
+            self.start_mcp_refresh(bridge, machine, now_ms);
+        }
+    }
+
+    /// Chain settle — release the store inflight slot and the
+    /// surface's `refreshing` flag together (the TS `.finally`).
+    fn mcp_settle(&mut self, machine: &str) {
+        self.mcp.end_refresh(machine);
+        self.mcp_refreshing.remove(machine);
+    }
+
+    /// Step 1 — `plugin_list` entries; gate chain mirrors
+    /// `refreshMcp`: not_installed → disabled → skew → capability.
+    fn mcp_plugin_list_result(&mut self, machine: &str, frame: &RpcResultFrame, bridge: &BridgeHost) {
+        if !frame.ok {
+            let (code, detail) = rpc_error_parts(frame);
+            let classified = classify_mcp_error(&code, &detail);
+            self.mcp.apply_refresh_failed(machine, &classified);
+            self.mcp_settle(machine);
+            return;
+        }
+        let entries = plugin_entries_from_doc(frame.result.as_ref());
+        let entry = entries.iter().find(|e| e.plugin_id == MCP_PLUGIN_ID);
+        match entry {
+            None => {
+                self.mcp
+                    .apply_unavailable(machine, McpUnavailableReason::NotInstalled, None);
+                self.mcp_settle(machine);
+            }
+            Some(e) if !e.enabled => {
+                self.mcp.apply_unavailable(
+                    machine,
+                    McpUnavailableReason::Disabled,
+                    Some(e.plugin_id.clone()),
+                );
+                self.mcp_settle(machine);
+            }
+            Some(e) => {
+                // ADR-0011 §10 skew — host herdr version from the
+                // machine registry, same source the TS reads.
+                let host_version = bridge
+                    .machines
+                    .iter()
+                    .find(|m| m.id.as_deref() == Some(machine))
+                    .and_then(|m| m.version.clone());
+                if let Some(detail) =
+                    plugin_herdr_skew(e.min_herdr_version.as_deref(), host_version.as_deref())
+                {
+                    self.mcp.apply_unavailable(
+                        machine,
+                        McpUnavailableReason::Incompatible,
+                        Some(detail),
+                    );
+                    self.mcp_settle(machine);
+                    return;
+                }
+                let id = self.call_id("mcp-cap");
+                self.pending.insert(
+                    id.clone(),
+                    PendingCall::McpCapability {
+                        machine: machine.to_string(),
+                    },
+                );
+                let _ = bridge.plugin_call(
+                    machine,
+                    MCP_PLUGIN_ID,
+                    "capability",
+                    Vec::new(),
+                    None,
+                    None,
+                    &id,
+                );
+            }
+        }
+    }
+
+    /// Step 2 — `capability` document; `capabilityOk` gate →
+    /// `incompatible`, tolerant parse feeds `apply_ready` (a `None`
+    /// parse keeps the previous capability, TS `parsed ?? previous`).
+    fn mcp_capability_result(&mut self, machine: &str, frame: &RpcResultFrame) {
+        if !frame.ok {
+            let (code, detail) = rpc_error_parts(frame);
+            let classified = classify_mcp_error(&code, &detail);
+            self.mcp.apply_refresh_failed(machine, &classified);
+            self.mcp_settle(machine);
+            return;
+        }
+        let doc = frame.result.clone().unwrap_or(Value::Null);
+        match mcp_capability_ok(&doc) {
+            None => {
+                let detail = doc
+                    .get("contract")
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
+                self.mcp.apply_unavailable(
+                    machine,
+                    McpUnavailableReason::Incompatible,
+                    detail,
+                );
+                self.mcp_settle(machine);
+            }
+            Some((contract, version)) => {
+                let parsed = mcp_capability_from_doc(&doc);
+                self.mcp.apply_ready(machine, contract, version, parsed);
+                self.mcp_settle(machine);
+            }
+        }
+    }
+
+    /// `McpSurfaceFixture` props — the live store state plus the
+    /// manual `refreshing` flag, in the component's camelCase shape.
+    pub fn mcp_props(&self, machine: &str) -> Value {
+        let state = self.mcp.state(machine);
+        let status = match state.and_then(|s| s.status.as_ref()) {
+            None | Some(McpMachineStatus::Loading) => json!({ "kind": "loading" }),
+            Some(McpMachineStatus::Ready { contract, version }) => json!({
+                "kind": "ready",
+                "contract": contract,
+                "version": version,
+            }),
+            Some(McpMachineStatus::Unavailable { reason, detail }) => json!({
+                "kind": "unavailable",
+                "reason": reason.as_str(),
+                "detail": detail,
+            }),
+        };
+        let capability = state
+            .and_then(|s| s.capability.as_ref())
+            .map(mcp_capability_json);
+        json!({
+            "state": {
+                "status": status,
+                "capability": capability,
+                "capabilityError": state.and_then(|s| s.capability_error.clone()),
+            },
+            "refreshing": self.mcp_refreshing.contains(machine),
+        })
+    }
+
     /* ------------------------- props building ------------------------ */
 
     /// `MachinesSurfaceFixture` props JSON built from the live store —
@@ -2586,6 +2834,61 @@ fn session_dialog_json(dialog: &SessionsDialog) -> Value {
     }
 }
 
+/// `McpCapability` → the fixture's camelCase `CapabilityProps`.
+fn mcp_capability_json(cap: &crate::mcp::McpCapability) -> Value {
+    json!({
+        "contract": cap.contract,
+        "contractStatus": cap.contract_status,
+        "version": cap.version,
+        "plugin": cap.plugin,
+        "socket": cap.socket,
+        "sessionResolution": cap.session_resolution.as_ref().map(|r| json!({
+            "resolvedVia": r.resolved_via,
+            "sessionName": r.session_name,
+            "rule": r.rule,
+        })),
+        "session": cap.session.as_ref().map(|s| json!({
+            "reachable": s.reachable,
+            "sessionName": s.session_name,
+            "error": s.error,
+        })),
+        "accessLevels": cap.access_levels.as_ref().map(|a| json!({
+            "levels": a.levels,
+            "defaultLevel": a.default_level,
+            "semantics": a.semantics,
+            "t3Mapping": a.t3_mapping.iter()
+                .map(|(k, v)| (k.clone(), json!(v)))
+                .collect::<Map<String, Value>>(),
+        })),
+        "negotiatedAccessLevel": cap.negotiated_access_level,
+        "tools": cap.tools.iter().map(|t| json!({
+            "name": t.name,
+            "access": t.access,
+            "readOnly": t.read_only,
+            "status": t.status,
+            "backsOnto": t.backs_onto,
+        })).collect::<Vec<_>>(),
+        "plugins": cap.plugins.iter().map(|p| json!({
+            "plugin": p.plugin,
+            "contract": p.contract,
+            "available": p.available,
+            "resolvedVia": p.resolved_via,
+            "error": p.error,
+        })).collect::<Vec<_>>(),
+        "errorCodes": cap.error_codes,
+        "upstreamGaps": cap.upstream_gaps,
+        "surfaces": cap.surfaces.iter()
+            .map(|(k, v)| (k.clone(), json!(v)))
+            .collect::<Map<String, Value>>(),
+        "remote": cap.remote.as_ref().map(|r| json!({
+            "status": r.status,
+            "tracking": r.tracking,
+            "note": r.note,
+        })),
+        "stateNote": cap.state_note,
+    })
+}
+
 /// `(code, detail)` from an rpc_result error payload — the
 /// `plugin_boundary_reason` vocabulary classifies on `code`.
 fn rpc_error_parts(frame: &RpcResultFrame) -> (String, String) {
@@ -2864,5 +3167,85 @@ mod tests {
             host.worktrees_props("m\nw", Some(&ws))["createDisabled"],
             json!(true)
         );
+    }
+
+    /* --------------------------- mcp surface ------------------------ */
+
+    #[test]
+    fn mcp_props_empty_state_is_loading() {
+        // TS `EMPTY` — never-resolved machine reads `loading`.
+        let host = SurfaceDataHost::new();
+        let props = host.mcp_props("m1");
+        assert_eq!(props["state"]["status"], json!({ "kind": "loading" }));
+        assert_eq!(props["state"]["capability"], Value::Null);
+        assert_eq!(props["refreshing"], json!(false));
+    }
+
+    #[test]
+    fn mcp_capability_result_readies_with_parsed_doc() {
+        let mut host = SurfaceDataHost::new();
+        host.mcp.begin_refresh("m1", 0);
+        host.mcp_capability_result(
+            "m1",
+            &frame(
+                true,
+                json!({
+                    "contract": "herdr-plugins.mcp/v1",
+                    "contract_status": "stable",
+                    "version": "0.9.0",
+                    "commands": ["capability"],
+                    "tools": [{
+                        "name": "sessions.list",
+                        "access": "read-only",
+                        "read_only": true,
+                        "status": "implemented"
+                    }]
+                }),
+            ),
+        );
+        let props = host.mcp_props("m1");
+        assert_eq!(
+            props["state"]["status"],
+            json!({ "kind": "ready", "contract": "herdr-plugins.mcp/v1", "version": "0.9.0" })
+        );
+        let cap = &props["state"]["capability"];
+        assert_eq!(cap["contract"], json!("herdr-plugins.mcp/v1"));
+        assert_eq!(cap["tools"][0]["name"], json!("sessions.list"));
+        assert_eq!(cap["tools"][0]["readOnly"], json!(true));
+        // Chain settled — no inflight, no manual refreshing flag.
+        assert!(!host.mcp.is_refreshing("m1"));
+        assert_eq!(props["refreshing"], json!(false));
+    }
+
+    #[test]
+    fn mcp_capability_result_foreign_contract_is_incompatible() {
+        let mut host = SurfaceDataHost::new();
+        host.mcp.begin_refresh("m1", 0);
+        host.mcp_capability_result(
+            "m1",
+            &frame(true, json!({ "contract": "herdr-plugins.other/v9" })),
+        );
+        let props = host.mcp_props("m1");
+        assert_eq!(
+            props["state"]["status"]["kind"],
+            json!("unavailable")
+        );
+        assert_eq!(
+            props["state"]["status"]["reason"],
+            json!("incompatible")
+        );
+        assert!(!host.mcp.is_refreshing("m1"));
+    }
+
+    #[test]
+    fn mcp_failed_frame_classifies_and_settles() {
+        let mut host = SurfaceDataHost::new();
+        host.mcp.begin_refresh("m1", 0);
+        let mut f = frame(false, Value::Null);
+        f.error = Some(json!({"code": "unreachable", "message": "ssh down"}));
+        host.mcp_capability_result("m1", &f);
+        let props = host.mcp_props("m1");
+        assert_eq!(props["state"]["status"]["kind"], json!("unavailable"));
+        assert!(!host.mcp.is_refreshing("m1"));
     }
 }

@@ -583,6 +583,9 @@ impl ShellView {
         // `initSessions` lifecycle — machine-list prune + online
         // transitions (sessions.ts), once per frame beside the pump.
         self.panel.data.sessions_sync_machines(bridge, now);
+        // `initMcp` lifecycle — prune departed machines, refresh on
+        // online transitions / first sight (mcp.ts).
+        self.panel.data.mcp_sync_machines(bridge, now);
         let (wt_results, rest): (Vec<_>, Vec<_>) = passthrough
             .into_iter()
             .partition(|f| f.id.starts_with(WT_ID_PREFIX));
@@ -697,6 +700,15 @@ impl ShellView {
         // Route-selected `(machine, workspace)` for sidebar row/shelf
         // active state — `None` until a workspace route resolves.
         let active_route = route_workspace.as_deref().map(|ws| (machine.as_str(), ws));
+        // Settings → General "Confirm before closing workspace"
+        // (issue #85): gates the workspace context-menu Close item.
+        let confirm_close_ws = panel
+            .store
+            .storage()
+            .get_json(crate::settings::GENERAL_KEY)
+            .and_then(|v| v.as_object().cloned())
+            .map(|m| crate::settings::parse_general_settings(&m).confirm_close_workspace)
+            .unwrap_or(false);
         ui.row().w_fill().h_fill().children(|ui| {
             if *sidebar_open {
                 // Engine-native rail: drag + arrow keys + a11y splitter,
@@ -714,6 +726,7 @@ impl ShellView {
                             active_route,
                             &self.worktrees,
                             inbox,
+                            confirm_close_ws,
                         );
                     })
                     .second(|ui| {
@@ -3480,6 +3493,9 @@ fn right_panel(
                     "worktrees" => panel.data.ensure_worktrees(
                         bridge, machine, scope, workspace, snapshot,
                     ),
+                    // `McpSurface` mount effect — refresh while the
+                    // status reads `loading`; the store dedups.
+                    "mcp" => panel.data.ensure_mcp(bridge, machine, pump_now),
                     _ => {}
                 }
             }
@@ -3502,6 +3518,7 @@ fn right_panel(
                     Some("worktrees") => {
                         worktrees_surface(ui, panel, scope, workspace);
                     }
+                    Some("mcp") => mcp_surface(ui, panel, machine),
                     Some(kind) => {
                         let title = active.as_ref().map(|s| s.title()).unwrap_or("Surface");
                         ui.column()
@@ -3547,6 +3564,8 @@ fn right_panel(
                 &event,
                 &panel.cx,
             );
+        } else if active_kind == Some("mcp") {
+            panel.data.mcp_action(bridge, machine, &event, now);
         } else {
             panel.data.machines_action(bridge, machine, &event, now);
         }
@@ -3708,6 +3727,13 @@ fn worktrees_surface(
     crate::components::worktrees_surface::render_fixture(
         ui, &props, &[], &mut panel.cx,
     );
+}
+
+/// `mcp.surface` — build the live prop bag and render the ported
+/// `McpSurface` fixture component (canonical #454 diagnostics).
+fn mcp_surface(ui: &mut Ui<'_>, panel: &mut PanelState, machine: &str) {
+    let props = panel.data.mcp_props(machine);
+    crate::components::mcp_surface::render_fixture(ui, &props, &[], &mut panel.cx);
 }
 
 /// `sessions.surface` — ensure data (the throttled visible-surface

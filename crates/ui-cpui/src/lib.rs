@@ -18,6 +18,7 @@ pub mod inbox_view;
 pub mod local_storage;
 pub mod machines;
 pub mod manifest;
+pub mod mcp;
 pub mod motion_a11y;
 pub mod mount;
 pub mod observe;
