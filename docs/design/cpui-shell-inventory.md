@@ -211,7 +211,7 @@ Still open per §1: §1.3 connection
 note + context menus/dialogs/drag + live organize map; §1.4
 `ContextCardTrigger` + rename/drag + ⋯ surface-row → surface-content
 wiring (agent-details wired; other kinds still pending placeholders); §1.5 pane drag-swap + `WorkspaceContextCard` + ⌘⌥Arrow chord
-verify; §1.6 store parity verify + overflow chevrons + pane-scoped
+verify; §1.6 store parity verified + overflow chevrons + pane-scoped
 disabled states + resize-handle aria semantics.
 
 ### Blocker found — `ui.custom`/`App::paint` never composites on the real window (2026-12-04)
@@ -372,7 +372,7 @@ polish.
 
 | Canonical | CPUI today | Verdict |
 | --- | --- | --- |
-| Store: `isOpen` + surfaces + active, persisted `herdr-t3:right-panel:v1`, scope `machine\nworkspace` | `right_panel.rs` port exists — parity check vs TS (closeOtherSurfaces/closeAllSurfaces/moveSurface) | verify |
+| Store: `isOpen` + surfaces + active, persisted `herdr-t3:right-panel:v1`, scope `machine\nworkspace` | `right_panel.rs` port — audited line-by-line vs `rightPanelStore.ts`: `isSurface` validation (all 17 kinds), persisted-read fallback (`activeSurfaceId`→first surface, strict `isOpen===true`), scope deletion on empty+closed, and all ops (`openSurface` in-place refresh, `toggleSurface`, `activateSurface` opens panel, `closeSurface` neighbor-at-index, `closeOtherSurfaces`, `closeAllSurfaces`, `setPanelOpen`, clamped `moveSurface`) match | verified parity |
 | Panel renders when `isOpen` **even with zero surfaces** → `PanelEmptyState` "Open a surface" launcher | renders on `is_open` always; zero surfaces → `panel_empty_state` launcher rows (canonical 17-action order) | implemented |
 | Tab bar = 52px row: scrollable chip tabs (`h-6` chips, icon+`max-w-36 truncate` title, active accent+ring, × `icon-xs`), overflow chevrons, "+" add `Menu` (17 surfaces, git/agent-details pane-scoped + disabled), "Hide panel" `icon-xs` | 52px tab bar — canonical chip metrics (h-6, pl-1/pr-1.5, gap-0.5, inner px-1.5 py-0.5, icon 14, title 12px max-w-36 clip, × 24px/12px always painted per tab_strip convention), "+"/hide 24px `icon-xs` boxes, canonical paddings; "+" `panel_add_menu` (17-order, anchored, light-dismiss) + "Hide panel" `SidebarCollapsed` glyph | implemented — horizontal scroll/overflow chevrons + tab drag-reorder + × hover-reveal gating remain (cpui scroll is vertical-only; recorded diffs) |
 | All surfaces stay mounted (hidden inactive) — scroll/selection survives | data pumps stay live for every open surface; only the active surface paints | implemented |
