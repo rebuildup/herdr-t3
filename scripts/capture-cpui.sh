@@ -1,0 +1,175 @@
+#!/usr/bin/env bash
+# Capture the REAL CPUI product window (`hoxay-cpui`) as pixels for
+# visual-parity evidence against the Electron captures
+# (scripts/capture-evidence.ts) — the #1015 L1b re-acceptance leg.
+# Mirrors scripts/capture-gpui.sh: same isolated herdr session fixture,
+# same watchdog/lease discipline, same occlusion-proof `-l<windowid>`
+# capture.
+#
+#   isolated herdr session (same fixture as scripts/ui-electron.sh)
+#     -> cargo build -p ui-cpui --bin hoxay-cpui -> real window 1440x900
+#     -> raise/verify frontmost -> screencapture -L windowid -> PNG
+#
+# Why OS-level capture: pixels only exist on a real presented window;
+# occluded windows can stop issuing frames, so the raise step is part of
+# the contract, not best-effort.
+#
+# Usage: scripts/capture-cpui.sh [outDir]
+#   outDir default: docs/design/evidence/cpui
+#   env: UI_SESSION (default ht3cpui — the dedicated fixture session),
+#        HERDR_SOCKET (optional: reuse a running isolated session; must
+#        resolve under sessions/<UI_SESSION>/ or the run refuses),
+#        CPUI_SETTLE_MS (default 4000 — frames + first paint),
+#        UI_BUDGET_RUN / UI_LEASE_FILE (watchdog/lease, same as
+#        ui-electron.sh).
+set -euo pipefail
+REPO_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$REPO_ROOT"
+
+OUT="${1:-docs/design/evidence/cpui}"
+SESSION="${UI_SESSION:-ht3cpui}"
+SOCK="${HERDR_SOCKET:-$HOME/.config/herdr/sessions/$SESSION/herdr.sock}"
+SETTLE_MS="${CPUI_SETTLE_MS:-4000}"
+
+# --- isolation guard (verify-guard equivalent) -------------------------
+case "$SOCK" in
+  *"/sessions/$SESSION/"*) ;;
+  *)
+    echo "capture-cpui: HERDR_SOCKET '$SOCK' is not the isolated session '$SESSION'" >&2
+    echo "capture-cpui: use the default socket or set UI_SESSION to the session that owns it" >&2
+    exit 1
+    ;;
+esac
+command -v screencapture >/dev/null || { echo "capture-cpui: screencapture missing (macOS only)" >&2; exit 1; }
+command -v osascript >/dev/null || { echo "capture-cpui: osascript missing" >&2; exit 1; }
+[[ "$(uname -s)" == "Darwin" ]] || { echo "capture-cpui: macOS leg only" >&2; exit 1; }
+
+DIAG_DIR="$(mktemp -d -t cpui-capture-diag)"
+PIDS_FILE="$DIAG_DIR/pids.txt"
+: >"$PIDS_FILE"
+ISO_STATE="$(mktemp -d -t cpui-capture-state)"
+HERDR_LOG="$DIAG_DIR/herdr.log"
+APP_LOG="$DIAG_DIR/hoxay-cpui.log"
+WATCHDOG_LOG="$DIAG_DIR/watchdog.log"
+HERDR_PID=""
+APP_PID=""
+WATCHDOG_PID=""
+
+record_pid() { echo "$1 $2" >>"$PIDS_FILE"; }
+
+cleanup() {
+  [[ -n "$APP_PID" ]] && kill "$APP_PID" 2>/dev/null || true
+  if [[ -s "$PIDS_FILE" ]]; then
+    bun harness/ui/reap-cli.ts --pids-file "$PIDS_FILE" >/dev/null 2>&1 || true
+  fi
+  [[ -n "$WATCHDOG_PID" ]] && kill "$WATCHDOG_PID" 2>/dev/null || true
+  rm -rf "$ISO_STATE"
+}
+trap cleanup EXIT
+fail() {
+  echo "capture-cpui: $*" >&2
+  echo "diagnostics kept at: $DIAG_DIR" >&2
+  exit 1
+}
+
+LEASE_ARGS=()
+[[ -n "${UI_LEASE_FILE:-}" ]] && LEASE_ARGS=(--lease-file "$UI_LEASE_FILE")
+bun harness/ui/watchdog-cli.ts \
+  --budget-ms "${UI_BUDGET_RUN:-600000}" \
+  --pids-file "$PIDS_FILE" \
+  --diag-dir "$DIAG_DIR" \
+  --label "capture-cpui $SESSION" \
+  ${LEASE_ARGS[@]+"${LEASE_ARGS[@]}"} \
+  --owner "${USER:-?}@$(hostname)" \
+  --worktree "$REPO_ROOT" \
+  --session "$SESSION" \
+  >"$WATCHDOG_LOG" 2>&1 &
+WATCHDOG_PID=$!
+sleep 0.5
+if ! kill -0 "$WATCHDOG_PID" 2>/dev/null; then
+  cat "$WATCHDOG_LOG" >&2
+  fail "watchdog/lease failed to start (see above)"
+fi
+
+# --- isolated herdr session (same fixture as ui-electron.sh) -----------
+if [[ ! -S "$SOCK" ]]; then
+  herdr --session "$SESSION" server >"$HERDR_LOG" 2>&1 &
+  HERDR_PID=$!
+  record_pid "$HERDR_PID" herdr-server
+fi
+for i in $(seq 1 60); do
+  [[ -S "$SOCK" ]] && break
+  sleep 0.5
+done
+[[ -S "$SOCK" ]] || fail "herdr session socket did not appear: $SOCK"
+
+# Deterministic fixture: two workspaces, scrollback-rich panes — the
+# same seed scripts/ui-electron.sh / capture-gpui.sh install so all
+# three product captures compare the same underlying state.
+for ws in $(herdr --session "$SESSION" workspace list | python3 -c "import json,sys; [print(w['workspace_id']) for w in json.load(sys.stdin)['result']['workspaces']]"); do
+  herdr --session "$SESSION" workspace close "$ws" >/dev/null
+done
+
+ws_a=$(herdr --session "$SESSION" workspace create --label ui-a --no-focus | python3 -c "import json,sys; d=json.load(sys.stdin)['result']; print(d['workspace']['workspace_id'], d['root_pane']['pane_id'])")
+ws_b=$(herdr --session "$SESSION" workspace create --label ui-b --no-focus | python3 -c "import json,sys; d=json.load(sys.stdin)['result']; print(d['workspace']['workspace_id'], d['root_pane']['pane_id'])")
+read -r id_a pane_a <<<"$ws_a"
+read -r id_b pane_b <<<"$ws_b"
+
+herdr --session "$SESSION" pane run "$pane_a" "seq 1 400; cat" >/dev/null
+herdr --session "$SESSION" pane run "$pane_b" "seq 101 500; cat" >/dev/null
+
+for p in "$pane_a" "$pane_b"; do
+  for i in $(seq 1 40); do
+    max=$(herdr --session "$SESSION" pane get "$p" | python3 -c "import json,sys; print(json.load(sys.stdin)['result']['pane']['scroll']['max_offset_from_bottom'])")
+    [[ "$max" -gt 300 ]] && break
+    sleep 0.5
+  done
+  [[ "$max" -gt 300 ]] || fail "fixture pane $p did not accumulate scrollback (max=$max)"
+done
+echo "seeded session $SESSION: $id_a/$pane_a + $id_b/$pane_b (scrollback ready)"
+
+# --- build + launch the real CPUI window --------------------------------
+./scripts/ghostty-vt/ensure-native.sh >/dev/null
+cargo build -p ui-cpui --bin hoxay-cpui --quiet || fail "cargo build -p ui-cpui --bin hoxay-cpui failed"
+APP_BIN="$REPO_ROOT/target/debug/hoxay-cpui"
+[[ -x "$APP_BIN" ]] || fail "hoxay-cpui not built: $APP_BIN"
+
+HERDR_SOCKET="$SOCK" \
+XDG_STATE_HOME="$ISO_STATE" \
+HERDR_T3_CONFIG_DIR="$ISO_STATE/herdr-t3-config" \
+"$APP_BIN" >"$APP_LOG" 2>&1 &
+APP_PID=$!
+record_pid "$APP_PID" hoxay-cpui
+
+# Settle for frames + first paint + bridge connect, then verify the
+# process is still alive before raising.
+sleep "$(python3 -c "print($SETTLE_MS/1000)")"
+kill -0 "$APP_PID" 2>/dev/null || fail "hoxay-cpui exited during settle; log: $APP_LOG"
+
+osascript <<'OSA' || fail "could not raise hoxay-cpui window (Accessibility permission?)"
+tell application "System Events"
+  set procs to every process whose name is "hoxay-cpui"
+  if (count of procs) is 0 then error "hoxay-cpui process not found"
+  set frontmost of item 1 of procs to true
+end tell
+OSA
+sleep 1
+
+FRONTMOST="$(osascript -e 'tell application "System Events" to get name of first process whose frontmost is true' 2>/dev/null || true)"
+[[ "$FRONTMOST" == "hoxay-cpui" ]] || echo "capture-cpui: warning — frontmost is '$FRONTMOST', not hoxay-cpui" >&2
+
+mkdir -p "$OUT"
+# Occlusion-proof capture: `-l<windowid>` grabs only the hoxay-cpui
+# window surface — immune to overlapping windows from other apps.
+WIN_ID="$(swift "$REPO_ROOT/scripts/gpui-window-id.swift" "$APP_PID" | head -1)"
+[[ "$WIN_ID" =~ ^[0-9]+$ ]] || fail "could not resolve hoxay-cpui window id"
+shot() {
+  local name="$1"
+  screencapture -o -x -l"$WIN_ID" "$OUT/$name.png" || fail "screencapture failed for $name"
+  echo "captured $OUT/$name.png"
+}
+shot "01-fixture-initial"
+sleep 2
+shot "02-fixture-settled"
+
+echo "done: $OUT (diagnostics: $DIAG_DIR)"
