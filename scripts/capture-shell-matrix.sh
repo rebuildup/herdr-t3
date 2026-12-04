@@ -111,7 +111,7 @@ bridge_up() {
   # Wait on the bridge's own health route — on restart the vite server
   # is already up and would mask a dead bridge.
   for i in $(seq 1 60); do
-    curl -sf "http://localhost:$BRIDGE_PORT/api/health" >/dev/null 2>&1 && return 0
+    curl -sf -m 5 "http://localhost:$BRIDGE_PORT/api/health" >/dev/null 2>&1 && return 0
     sleep 0.5
   done
   return 1
@@ -124,10 +124,10 @@ VITE_PID=$!
 record_pid "$VITE_PID" vite
 bridge_up || fail "bridge/vite did not come up (logs in $DIAG_DIR)"
 for i in $(seq 1 60); do
-  curl -sf "http://localhost:$VITE_PORT/" >/dev/null 2>&1 && break
+  curl -sf -m 5 "http://localhost:$VITE_PORT/" >/dev/null 2>&1 && break
   sleep 0.5
 done
-curl -sf "http://localhost:$VITE_PORT/" >/dev/null || fail "vite did not come up"
+curl -sf -m 5 "http://localhost:$VITE_PORT/" >/dev/null || fail "vite did not come up"
 echo "electron leg stack up: bridge=:$BRIDGE_PORT vite=:$VITE_PORT cdp=:$CDP_PORT"
 
 # --- fixture helpers ----------------------------------------------------
