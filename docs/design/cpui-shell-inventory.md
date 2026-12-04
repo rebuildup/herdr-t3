@@ -53,6 +53,25 @@ contents + `ContextCardTrigger` + rename/drag; §1.5 pane context menu;
 §1.6 keep-mounted surfaces + add-menu contents; §2.6 Electron↔CPUI
 same-state comparison.
 
+### Blocker found — `ui.custom`/`App::paint` never composites on the real window (2026-12-04)
+
+Same-state capture pair (`capture-cpui.sh` vs `capture-electron-state.ts`,
+isolated `ht3cpui` fixture, 1440×900 dark) exposed it: the CPUI window
+paints sidebar + header but the **entire pane canvas is black** — and it
+is not a layout or data defect. Verified chain: `resolveCanvasSession`→
+`live`, `derive_workspace`→1 pane full-bleed frame, `host.ensure`→
+subscribe armed, observe attach confirmed server-side
+(`terminal observe client connected`), `MountProbe` shows
+`data_frames>0`, `visible_text` = real scrollback, `text_ops_painted`
+incrementing, `paint` callback firing every frame with correct
+`rect`/`bounds`/`scale=2`. Yet a solid debug `frame.rect` inside
+`App::paint` produced **0 pixels** while the parent cell's `.bg()`
+painted normally — the custom element's draw output is discarded on the
+real-window present path (works in `Offscreen`). This blocks §1.5 pane
+pixels and the L1d real-window terminal evidence; it is a vendored-cpui
+defect to fix (candidate area: `Content::Custom` paint dispatch /
+damage-paint pass in `vendor/cpui`), never an accepted GPUI limitation.
+
 ## 1. Region inventory — canonical vs CPUI product path
 
 ### 1.1 AppShell / window row
