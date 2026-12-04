@@ -801,6 +801,7 @@ fn content_region(
                     workspace_id,
                     frame_area_w,
                     frame_area_h,
+                    router,
                 );
             }
         });
@@ -1269,6 +1270,154 @@ fn caption_button(ui: &mut Ui<'_>, glyph: &'static str, action: CaptionAction) {
     }
 }
 
+/* ------------------------- canvas session state ---------------------- */
+
+/// `CanvasSessionState` — the `resolveCanvasSession` contract
+/// (`canvasState.ts`, issue #421): loading, probe-only, stale, down,
+/// disabled, error and genuinely-empty are distinct states, never one
+/// catch-all. Inputs that have no CPUI analogue are recorded: the
+/// in-process bridge has no separate WS `connection` (resolves "open"
+/// once the host runs) and there are no probe snapshots distinct from
+/// `is_summary` machines.
+#[derive(Debug)]
+enum CanvasSession {
+    Stale,
+    Down,
+    Disabled,
+    Error(String),
+    Connecting,
+    Loading,
+    Live,
+}
+
+/// `resolveCanvasSession` — same ordering: disabled > stale/down >
+/// live > error > connecting > loading.
+fn resolve_canvas_session(
+    bridge: &BridgeHost,
+    machine: &str,
+    snapshot: Option<&SessionSnapshot>,
+) -> CanvasSession {
+    let machine_info = bridge
+        .machines
+        .iter()
+        .find(|m| m.id.as_deref().unwrap_or("local") == machine);
+    let held = snapshot.is_some();
+    // Summary-detail machines are the CPUI probe analogue — their
+    // snapshots are stripped canvas data, never `live`.
+    let live = held && !bridge.is_summary(machine);
+
+    if machine_info.and_then(|m| m.enabled) == Some(false) {
+        return CanvasSession::Disabled;
+    }
+    if state_projections::machine_stale(machine_info.and_then(|m| m.status.as_deref())) {
+        return if held {
+            CanvasSession::Stale
+        } else {
+            CanvasSession::Down
+        };
+    }
+    if live {
+        return CanvasSession::Live;
+    }
+    // bridgeConnection === "open" always (in-process host) — the
+    // `bridge` kind is unreachable here by construction.
+    if let Some(msg) = bridge.machine_errors.get(machine) {
+        return CanvasSession::Error(msg.clone());
+    }
+    let status = machine_info.and_then(|m| m.status.as_deref());
+    if bridge.pending_machines().iter().any(|m| m == machine)
+        || bridge.is_summary(machine)
+        || matches!(status, Some("connecting") | Some("reconnecting"))
+    {
+        return CanvasSession::Connecting;
+    }
+    CanvasSession::Loading
+}
+
+/// `ensureMachine` — `machine_connect` client frame; the hub connects
+/// and the resulting snapshot push resolves the canvas.
+fn ensure_machine(bridge: &BridgeHost, machine: &str) {
+    let _ = bridge.send_client_frame(serde_json::json!({
+        "type": "machine_connect",
+        "machine": machine,
+    }));
+}
+
+/// Centered `role=status` line — the bridge/connecting/loading and
+/// anomalous-pane presentations (`text-sm text-muted-foreground`).
+fn canvas_status(ui: &mut Ui<'_>, text: String) {
+    let muted = ui.theme().muted_foreground;
+    ui.row()
+        .w_fill()
+        .h_fill()
+        .items_center()
+        .justify_center()
+        .children(|ui| {
+            ui.text(text).text_size(14.0).text_color(muted);
+        });
+}
+
+/// Side effect a canvas empty-state action triggers — resolved by the
+/// caller after `canvas_empty` reports the click (no boxed closures,
+/// so no `'static`/borrow constraints).
+#[derive(Clone, Copy)]
+enum CanvasAction {
+    /// `ensureMachine` — `machine_connect` client frame.
+    EnsureMachine,
+    /// Canonical "Open Connections" — settings route.
+    OpenConnections,
+    /// Canonical "New workspace" — `workspace.create`.
+    NewWorkspace,
+}
+
+/// `Empty size="compact"` approximation — centered title + description
+/// + optional action button. Returns whether the action was clicked.
+fn canvas_empty(
+    ui: &mut Ui<'_>,
+    title: String,
+    description: String,
+    action: Option<(&'static str, CanvasAction)>,
+) -> bool {
+    let theme = ui.theme();
+    let mut clicked = false;
+    ui.column()
+        .w_fill()
+        .h_fill()
+        .items_center()
+        .justify_center()
+        .gap(8.0)
+        .children(|ui| {
+            ui.text(title)
+                .text_size(14.0)
+                .font_medium()
+                .text_color(theme.foreground);
+            ui.text(description)
+                .text_size(13.0)
+                .text_color(theme.muted_foreground);
+            if let Some((label, _)) = action {
+                let (_, btn) = ui
+                    .row()
+                    .h(32.0)
+                    .px(12.0)
+                    .items_center()
+                    .gap(6.0)
+                    .rounded(6.0)
+                    .border(1.0, theme.border)
+                    .hover(|s| s.bg(theme.muted))
+                    .children_with_response(|ui| {
+                        ui.text(label.to_string())
+                            .text_size(13.0)
+                            .text_color(theme.foreground);
+                    });
+                if btn.hovered() {
+                    ui.set_cursor(CursorIcon::Pointer);
+                }
+                clicked |= btn.clicked();
+            }
+        });
+    clicked
+}
+
 /// Pane frames for the active tab — herdr owns the layout: the shared
 /// `derive_workspace` + `pane_canvas_view` projections normalize
 /// `layouts[].panes[].rect` to 0..1 fractions (zoomed → focused pane
@@ -1276,6 +1425,9 @@ fn caption_button(ui: &mut Ui<'_>, glyph: &'static str, action: CaptionAction) {
 /// against `frame_area` px — the canvas content box derived per frame
 /// from the window size and contract chrome (contract §4). Frames are
 /// `Direction::Stack` children at `offset(x, y)` with fixed px sizes.
+/// Session-state branches follow `resolveCanvasSession`
+/// (`canvasState.ts`): distinct presentations per state, never one
+/// catch-all.
 fn pane_grid(
     ui: &mut Ui<'_>,
     bridge: &BridgeHost,
@@ -1285,17 +1437,115 @@ fn pane_grid(
     workspace_id: Option<&str>,
     frame_area_w: f32,
     frame_area_h: f32,
+    router: &mut Router,
 ) {
-    let theme = ui.theme();
+    let machine_label = bridge
+        .machines
+        .iter()
+        .find(|m| m.id.as_deref().unwrap_or("local") == machine)
+        .and_then(|m| m.label.clone().or_else(|| m.id.clone()))
+        .unwrap_or_else(|| machine.to_string());
+    let machine_status = bridge
+        .machines
+        .iter()
+        .find(|m| m.id.as_deref().unwrap_or("local") == machine)
+        .and_then(|m| m.status.clone())
+        .unwrap_or_else(|| "offline".into());
+    let machine_detail = bridge
+        .machines
+        .iter()
+        .find(|m| m.id.as_deref().unwrap_or("local") == machine)
+        .and_then(|m| m.detail.clone());
+
+    let session = resolve_canvas_session(bridge, machine, snapshot);
+    let action = match &session {
+        CanvasSession::Connecting | CanvasSession::Loading => {
+            let text = if matches!(session, CanvasSession::Connecting) {
+                format!("Connecting to {machine_label}…")
+            } else {
+                "Loading session…".to_string()
+            };
+            canvas_status(ui, text);
+            return;
+        }
+        CanvasSession::Stale | CanvasSession::Down => canvas_empty(
+            ui,
+            format!("{machine_label} is {}", machine_status.replace('_', " ")),
+            machine_detail.unwrap_or_else(|| "Reconnect to view live panes.".into()),
+            Some(("Reconnect", CanvasAction::EnsureMachine)),
+        ),
+        CanvasSession::Disabled => canvas_empty(
+            ui,
+            format!("{machine_label} is disabled"),
+            "Enable this machine in Settings → Connections to view its panes.".into(),
+            Some(("Open Connections", CanvasAction::OpenConnections)),
+        ),
+        CanvasSession::Error(message) => canvas_empty(
+            ui,
+            format!("Could not reach {machine_label}"),
+            message.clone(),
+            Some(("Retry", CanvasAction::EnsureMachine)),
+        ),
+        CanvasSession::Live => false,
+    };
+    // Resolve the clicked empty-state action — same side effects as
+    // the TS buttons (`ensureMachine`, settings route, `newWorkspace`).
+    let clicked_action = match &session {
+        CanvasSession::Stale | CanvasSession::Down | CanvasSession::Error(_) => {
+            action.then_some(CanvasAction::EnsureMachine)
+        }
+        CanvasSession::Disabled => action.then_some(CanvasAction::OpenConnections),
+        CanvasSession::Live => None,
+        _ => None,
+    };
+    match clicked_action {
+        Some(CanvasAction::EnsureMachine) => ensure_machine(bridge, machine),
+        Some(CanvasAction::OpenConnections) => {
+            router.navigate(&Router::settings_hash(Some("connections")));
+        }
+        Some(CanvasAction::NewWorkspace) => {
+            let _ = bridge.rpc(
+                machine,
+                "workspace.create",
+                serde_json::json!({ "focus": true }),
+            );
+        }
+        _ => {}
+    }
+    if !matches!(session, CanvasSession::Live) {
+        return;
+    }
     let Some(snapshot) = snapshot else { return };
     let view = derive_workspace(Some(snapshot), workspace_id);
+
+    // Live session, resolved workspace — `!workspace` is a genuine
+    // herdr state (session survives its last workspace) with a
+    // recovery action.
+    if view.workspace.is_none() {
+        if canvas_empty(
+            ui,
+            "No workspaces".into(),
+            format!("{machine_label} has no workspaces in this herdr session."),
+            Some(("New workspace", CanvasAction::NewWorkspace)),
+        ) {
+            let _ = bridge.rpc(
+                machine,
+                "workspace.create",
+                serde_json::json!({ "focus": true }),
+            );
+        }
+        return;
+    }
+    // herdr never persists a pane-less tab or tab-less workspace —
+    // anomalous/mid-transition snapshot: report plainly.
+    if view.active_tab.is_none() || view.tab_panes.is_empty() {
+        canvas_status(ui, "No panes in this tab.".into());
+        return;
+    }
+
     let canvas = pane_canvas_view(&view);
     if canvas.panes.is_empty() {
-        ui.row().p(24.0).children(|ui| {
-            ui.text("No panes in this workspace")
-                .text_sm()
-                .text_color(theme.muted_foreground);
-        });
+        canvas_status(ui, "No panes in this tab.".into());
         return;
     }
     ui.stack()
