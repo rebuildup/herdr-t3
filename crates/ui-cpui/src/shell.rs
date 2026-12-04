@@ -685,6 +685,12 @@ impl ShellView {
         if let Some((kind, id, label, machine)) = rename_target {
             rename_dialog(ui, bridge, &kind, &id, &label, &machine);
         }
+        // Pane-message dialog — `PaneMessageDialog` port; `bridge.message`
+        // set by the ⋯ menu's Prompt agent…/Send text to pane… item.
+        let message_target = bridge.message.borrow().clone();
+        if let Some((pane_id, is_agent, agent, machine)) = message_target {
+            pane_message_dialog(ui, bridge, &pane_id, is_agent, &agent, &machine);
+        }
         // Sidebar shelf-expansion writes persist through the single
         // storage owner (`LocalStorage` rewrites the whole document).
         for (key, expanded) in self.sidebar_view.take_shelf_writes() {
@@ -1196,7 +1202,33 @@ fn pane_actions_menu(
                 }
                 if let Some(p) = view.focused_pane {
                     if let Some(pid2) = p.pane_id.clone() {
-                        rename_item(ui, "Rename pane", true, "pane", pid2, pane_title(p));
+                        rename_item(ui, "Rename pane", true, "pane", pid2.clone(), pane_title(p));
+                        // Prompt agent…/Send text to pane… — opens the
+                        // shared `PaneMessageDialog` via `bridge.message`.
+                        let is_agent = p.agent.is_some();
+                        let agent_name = p.agent.clone().unwrap_or_default();
+                        let msg = bridge.message.clone();
+                        let (pid3, mm) = (pid2, m.clone());
+                        let (_, r) = ui
+                            .row()
+                            .min_h(28.0)
+                            .w_fill()
+                            .px(8.0)
+                            .items_center()
+                            .rounded(4.0)
+                            .hover(|s| s.bg(t.muted))
+                            .children_with_response(|ui| {
+                                ui.text(if is_agent { "Prompt agent…" } else { "Send text to pane…" })
+                                    .text_size(13.0)
+                                    .text_color(t.foreground);
+                            });
+                        if r.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        if r.clicked() {
+                            *msg.borrow_mut() = Some((pid3, is_agent, agent_name, mm));
+                            *cx.pane_menu.borrow_mut() = None;
+                        }
                     }
                 }
             });
@@ -1509,15 +1541,13 @@ fn rename_dialog(
                         ui.text(format!("Shown in the {kind} list and tab strip."))
                             .text_size(12.0)
                             .text_color(t.muted_foreground);
-                        // Editable draft via rename_draft RefCell.
-                        let draft = bridge.rename_draft.clone();
-                        let mut value = draft.borrow().clone();
-                        let mut input = ui.text_input(&mut value).w_fill();
-                        input = input.placeholder("Name");
-                        let resp = input.response();
-                        // Write edits back to the shared draft.
-                        *draft.borrow_mut() = value.clone();
-                        let _ = resp;
+                        // Editable draft via rename_draft RefCell —
+                        // scoped borrow_mut + drop (git_surface pattern).
+                        {
+                            let mut value = bridge.rename_draft.borrow_mut();
+                            let el = ui.text_input(&mut value).w_fill().placeholder("Name");
+                            drop(el);
+                        }
                         // Enter submits, Escape cancels.
                         let pressed = ui.input().keys.clone();
                         if pressed.contains(&Key::Enter) {
@@ -1565,6 +1595,130 @@ fn rename_dialog(
                     *bridge.rename_draft.borrow_mut() = String::new();
                 }
                 let _ = (win_w, win_h);
+            });
+    });
+}
+
+/// `PaneMessageDialog` — modal for prompting an agent pane or typing
+/// text into a plain pane (#1015). Agent panes submit via `agent.prompt`
+/// `{target, text}`; plain panes via `pane.send_text` + `pane.send_keys`
+/// `{keys:["enter"]}` — never guessed key sequences for prompt answers.
+/// Cmd/Ctrl+Enter submits, Escape cancels.
+fn pane_message_dialog(
+    ui: &mut Ui<'_>,
+    bridge: &BridgeHost,
+    pane_id: &str,
+    is_agent: bool,
+    agent: &str,
+    machine: &str,
+) {
+    let t = crate::tokens::tokens(ui.theme().is_dark());
+    let title = if is_agent { "Prompt agent" } else { "Send text" };
+    let desc = if is_agent {
+        format!("Submitted through agent.prompt to {agent} in {pane_id}.")
+    } else {
+        format!("Typed into {pane_id} through pane.send_text + enter.")
+    };
+    let placeholder = if is_agent {
+        "Prompt for the agent…"
+    } else {
+        "Text to type into the pane…"
+    };
+    let send_label = if is_agent { "Send prompt" } else { "Send" };
+    let m = machine.to_string();
+    let pid = pane_id.to_string();
+
+    ui.overlay(cpui::Place::Fill).children(|ui| {
+        ui.column()
+            .w_fill()
+            .h_fill()
+            .items_center()
+            .justify_center()
+            .bg(t.background.alpha(0.6))
+            .children(|ui| {
+                let mut sent = false;
+                let mut cancelled = false;
+                ui.column()
+                    .w(380.0)
+                    .rounded(10.0)
+                    .border(1.0, t.border)
+                    .bg(t.popover)
+                    .p(16.0)
+                    .gap(10.0)
+                    .children(|ui| {
+                        ui.text(title).text_size(15.0).font_medium().text_color(t.foreground);
+                        ui.text(desc).text_size(12.0).text_color(t.muted_foreground);
+                        // Editable draft via message_text RefCell — same
+                        // scoped borrow_mut + drop pattern as
+                        // `git_surface::area_input` (the input persists
+                        // through MountCx ordinal state).
+                        {
+                            let mut value = bridge.message_text.borrow_mut();
+                            let el = ui
+                                .textarea(&mut value)
+                                .placeholder(placeholder)
+                                .w_fill()
+                                .min_h(96.0);
+                            drop(el);
+                        }
+                        // Cmd/Ctrl+Enter submits, Escape cancels.
+                        let pressed = ui.input().keys.clone();
+                        let cmd = ui.input().command || ui.input().ctrl;
+                        if pressed.contains(&Key::Enter) && cmd {
+                            sent = true;
+                        }
+                        if pressed.contains(&Key::Escape) {
+                            cancelled = true;
+                        }
+                        ui.row().justify_end().gap(8.0).children(|ui| {
+                            let mut btn = |ui: &mut Ui<'_>, label: &str, primary: bool, is_send: bool| {
+                                let enabled = !is_send || !bridge.message_text.borrow().trim().is_empty();
+                                let (_, r) = ui
+                                    .row()
+                                    .h(30.0)
+                                    .px(12.0)
+                                    .items_center()
+                                    .rounded(6.0)
+                                    .when(primary, |x| x.bg(t.primary))
+                                    .when(!primary, |x| x.border(1.0, t.border).hover(|s| s.bg(t.muted)))
+                                    .when(!enabled, |x| x.opacity(0.5))
+                                    .children_with_response(|ui| {
+                                        ui.text(label.to_string())
+                                            .text_size(13.0)
+                                            .text_color(if primary { t.primary_foreground } else { t.foreground });
+                                    });
+                                if enabled && r.hovered() {
+                                    ui.set_cursor(CursorIcon::Pointer);
+                                }
+                                if enabled && r.clicked() {
+                                    if is_send { sent = true; } else { cancelled = true; }
+                                }
+                            };
+                            btn(ui, "Cancel", false, false);
+                            btn(ui, send_label, true, true);
+                        });
+                    });
+                let close = |b: &BridgeHost| {
+                    *b.message.borrow_mut() = None;
+                    *b.message_text.borrow_mut() = String::new();
+                };
+                if sent {
+                    let value = bridge.message_text.borrow().trim().to_string();
+                    if !value.is_empty() {
+                        if is_agent {
+                            let _ = bridge.rpc(&m, "agent.prompt",
+                                serde_json::json!({"target": pid, "text": value}));
+                        } else {
+                            let _ = bridge.rpc(&m, "pane.send_text",
+                                serde_json::json!({"pane_id": pid, "text": value}));
+                            let _ = bridge.rpc(&m, "pane.send_keys",
+                                serde_json::json!({"pane_id": pid, "keys": ["enter"]}));
+                        }
+                    }
+                    close(bridge);
+                } else if cancelled {
+                    close(bridge);
+                }
             });
     });
 }

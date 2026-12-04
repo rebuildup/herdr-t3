@@ -306,6 +306,12 @@ pub struct BridgeHost {
     /// Editable draft for the rename dialog's `ui.text_input` — seeded
     /// from the target label on open, read on submit.
     pub rename_draft: Rc<RefCell<String>>,
+    /// Active pane-message target — `(pane_id, is_agent, agent, machine)`
+    /// for the `PaneMessageDialog` port (#1015). Set by the ⋯ menu's
+    /// Prompt agent…/Send text to pane… item; cleared on send/cancel.
+    pub message: Rc<RefCell<Option<(String, bool, String, String)>>>,
+    /// Editable draft for the message dialog's `ui.textarea`.
+    pub message_text: Rc<RefCell<String>>,
 }
 
 impl BridgeHost {
@@ -413,6 +419,8 @@ impl BridgeHost {
             snapshot_seq: 0,
             rename: Rc::new(RefCell::new(None)),
             rename_draft: Rc::new(RefCell::new(String::new())),
+            message: Rc::new(RefCell::new(None)),
+            message_text: Rc::new(RefCell::new(String::new())),
         }
     }
 
@@ -1226,6 +1234,8 @@ mod tests {
             snapshot_seq: 0,
             rename: Rc::new(RefCell::new(None)),
             rename_draft: Rc::new(RefCell::new(String::new())),
+            message: Rc::new(RefCell::new(None)),
+            message_text: Rc::new(RefCell::new(String::new())),
         }
     }
 
