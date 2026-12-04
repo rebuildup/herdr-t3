@@ -124,6 +124,14 @@ pub struct PanelState {
     panel_width: f32,
     panel_width_saved: f32,
     panel_drag: Option<PanelDrag>,
+    /// Tab-strip scroll tracking (issue #417 parity — canonical
+    /// `tabScrollState`): last frame's chip rects by surface id, the
+    /// pending scroll-into-view target, and the previous active id +
+    /// overflow edge that drive the reveal effect.
+    panel_tab_rects: std::collections::HashMap<String, cpui::Rect>,
+    panel_scroll_reveal: Option<String>,
+    panel_last_active: Option<String>,
+    panel_had_overflow: bool,
 }
 
 /// In-flight right-panel edge drag: pointer origin + width at grab.
@@ -152,6 +160,10 @@ impl PanelState {
             panel_width,
             panel_width_saved: panel_width,
             panel_drag: None,
+            panel_tab_rects: std::collections::HashMap::new(),
+            panel_scroll_reveal: None,
+            panel_last_active: None,
+            panel_had_overflow: false,
         };
         // §2.6 capture hook — `hoxay-cpui:capture-action` names an
         // interaction state the matrix legs photograph (menus/dialogs
@@ -607,6 +619,8 @@ impl ShellView {
         self.panel.data.usage_sync_machines(bridge, now);
         // `initAutomations` lifecycle — same shape (automations.ts, #362).
         self.panel.data.automations_sync_machines(bridge, now);
+        // `initConversations` lifecycle — same shape (conversations.ts, #422).
+        self.panel.data.conversations_sync_machines(bridge, now);
         let (wt_results, rest): (Vec<_>, Vec<_>) = passthrough
             .into_iter()
             .partition(|f| f.id.starts_with(WT_ID_PREFIX));
@@ -1001,6 +1015,14 @@ impl ShellView {
         }
         // Automations mutation/reconcile `pushNotice` outcomes.
         for (kind, title, body) in self.panel.data.take_automations_notices() {
+            let kind = match kind {
+                "info" => state_projections::notices::NoticeKind::Info,
+                _ => state_projections::notices::NoticeKind::Error,
+            };
+            self.toasts.push_notice(kind, &title, body);
+        }
+        // Conversations `Index now` `pushNotice` outcomes.
+        for (kind, title, body) in self.panel.data.take_conversations_notices() {
             let kind = match kind {
                 "info" => state_projections::notices::NoticeKind::Info,
                 _ => state_projections::notices::NoticeKind::Error,
@@ -3408,18 +3430,23 @@ fn right_panel(
                 .overflow_hidden()
                 .window_drag()
                 .children(|ui| {
-                    // Canonical `ScrollArea` — the chip strip scrolls
-                    // horizontally (cpui scroll areas go horizontal
-                    // after `.flex_row()`); chevron buttons,
-                    // scrollIntoView and drag-reorder stay unported
-                    // (no public scroll-offset API).
-                    ui.scroll()
+                    // Canonical `ScrollArea` + chevron group (issue
+                    // #417): the chip strip scrolls horizontally; while
+                    // it overflows, ghost icon-xs chevrons page it by
+                    // `max(120, viewport * 0.75)` and the active chip
+                    // stays scrolled into view (`scrollIntoView`
+                    // nearest). `scroll_tracked` exposes the offset
+                    // metrics the canonical `tabScrollState` reads.
+                    let tabs_handle = ui.scroll_handle();
+                    let (chip_rects, strip) = ui
+                        .scroll_tracked(tabs_handle)
                         .flex_row()
                         .w_fill()
                         .h(28.0)
                         .items_center()
                         .gap(4.0)
-                        .children(|ui| {
+                        .children_with_response(|ui| {
+                    let mut rects = Vec::new();
                     for surface in &state.surfaces {
                         let sid = surface.id().to_string();
                         let is_active = active_id.as_deref() == Some(sid.as_str());
@@ -3516,6 +3543,7 @@ fn right_panel(
                                     .children(|_| {});
                             });
                         let (_, chip_resp) = chip;
+                        rects.push((sid.clone(), chip_resp.rect()));
                         if chip_resp.hovered() {
                             ui.set_cursor(CursorIcon::Pointer);
                         }
@@ -3523,7 +3551,101 @@ fn right_panel(
                             panel.store.activate_surface(scope, &sid);
                         }
                     }
+                    rects
                         });
+                    let strip_rect = strip.rect();
+                    let metrics = ui.scroll_metrics(tabs_handle);
+                    let (overflow, can_left, can_right) = metrics
+                        .map(|m| {
+                            (
+                                m.overflow,
+                                m.offset > 1.0,
+                                m.offset < (m.extent - m.viewport) - 1.0,
+                            )
+                        })
+                        .unwrap_or((false, false, false));
+                    panel.panel_tab_rects = chip_rects.into_iter().collect();
+                    // `scrollIntoView` nearest — the canonical effect
+                    // re-runs on `activeSurfaceId` change and when the
+                    // strip starts overflowing; last frame's chip rects
+                    // + metrics give the minimal delta.
+                    if active_id != panel.panel_last_active
+                        || (overflow && !panel.panel_had_overflow)
+                    {
+                        panel.panel_scroll_reveal = active_id.clone();
+                    }
+                    panel.panel_last_active = active_id.clone();
+                    panel.panel_had_overflow = overflow;
+                    if let Some(aid) = panel.panel_scroll_reveal.clone() {
+                        if let (Some(m), Some(chip)) =
+                            (metrics, panel.panel_tab_rects.get(&aid).copied())
+                        {
+                            let before = chip.x - strip_rect.x;
+                            let after = (chip.x + chip.w) - (strip_rect.x + strip_rect.w);
+                            let delta = if before < 0.0 {
+                                before
+                            } else if after > 0.0 {
+                                after
+                            } else {
+                                0.0
+                            };
+                            if delta != 0.0 {
+                                let max = (m.extent - m.viewport).max(0.0);
+                                ui.set_scroll_offset(
+                                    tabs_handle,
+                                    (m.offset + delta).clamp(0.0, max),
+                                );
+                            }
+                            panel.panel_scroll_reveal = None;
+                        }
+                    }
+                    // Overflow chevron group — canonical renders it
+                    // only while the strip overflows; each ghost
+                    // icon-xs button pages `max(120, viewport * 0.75)`
+                    // and disables at its edge (`TAB_SCROLL_EDGE_
+                    // TOLERANCE = 1`).
+                    if overflow {
+                        for (dir, enabled, glyph) in [
+                            (-1.0_f32, can_left, IconName::ChevronLeft),
+                            (1.0_f32, can_right, IconName::ChevronRight),
+                        ] {
+                            let (_, chev) = ui
+                                .row()
+                                .w(24.0)
+                                .h(24.0)
+                                .items_center()
+                                .justify_center()
+                                .rounded(6.0)
+                                .when(enabled, |r| {
+                                    r.hover(|s| s.bg(theme.muted))
+                                })
+                                .children_with_response(|ui| {
+                                    icon(
+                                        ui,
+                                        glyph,
+                                        14.0,
+                                        if enabled {
+                                            theme.muted_foreground
+                                        } else {
+                                            theme.muted_foreground.alpha(0.5)
+                                        },
+                                    );
+                                });
+                            if chev.hovered() && enabled {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            if enabled && chev.clicked() {
+                                if let Some(m) = metrics {
+                                    let step = (m.viewport * 0.75).max(120.0) * dir;
+                                    let max = (m.extent - m.viewport).max(0.0);
+                                    ui.set_scroll_offset(
+                                        tabs_handle,
+                                        (m.offset + step).clamp(0.0, max),
+                                    );
+                                }
+                            }
+                        }
+                    }
                     // "+" add-surface — canonical `Menu`/`MenuPopup
                     // align="start"` listing every `AddAction`; the
                     // popup renders as an overlay anchored to this
@@ -3653,6 +3775,15 @@ fn right_panel(
                     "automations" => panel
                         .data
                         .ensure_automations(bridge, machine, pump_now),
+                    // `ConversationsSurface` mount path — search
+                    // readback, store refresh heartbeat, capability
+                    // probe.
+                    "conversations" => panel.data.ensure_conversations(
+                        bridge,
+                        machine,
+                        pump_now,
+                        &panel.cx.named_inputs,
+                    ),
                     _ => {}
                 }
             }
@@ -3678,6 +3809,7 @@ fn right_panel(
                     Some("mcp") => mcp_surface(ui, panel, machine),
                     Some("usage") => usage_surface(ui, panel, machine),
                     Some("automations") => automations_surface(ui, panel, machine),
+                    Some("conversations") => conversations_surface(ui, panel, machine),
                     Some(kind) => {
                         let title = active.as_ref().map(|s| s.title()).unwrap_or("Surface");
                         ui.column()
@@ -3729,6 +3861,8 @@ fn right_panel(
             panel.data.usage_action(bridge, machine, &event, now);
         } else if active_kind == Some("automations") {
             panel.data.automations_action(bridge, machine, &event, now);
+        } else if active_kind == Some("conversations") {
+            panel.data.conversations_action(bridge, machine, &event, now);
         } else {
             panel.data.machines_action(bridge, machine, &event, now);
         }
@@ -3916,6 +4050,14 @@ fn usage_surface(ui: &mut Ui<'_>, panel: &mut PanelState, machine: &str) {
 fn automations_surface(ui: &mut Ui<'_>, panel: &mut PanelState, machine: &str) {
     let props = panel.data.automations_props(machine);
     crate::components::automations_surface::render_fixture(ui, &props, &[], &mut panel.cx);
+}
+
+/// `conversations.surface` — build the live prop bag and render the
+/// ported `ConversationsSurface` fixture component (canonical #422
+/// plugin surface; data ensure ran in the keep-mounted pump).
+fn conversations_surface(ui: &mut Ui<'_>, panel: &mut PanelState, machine: &str) {
+    let props = panel.data.conversations_props(machine, panel.now_ms());
+    crate::components::conversations_surface::render_fixture(ui, &props, &[], &mut panel.cx);
 }
 
 /// `sessions.surface` — ensure data (the throttled visible-surface

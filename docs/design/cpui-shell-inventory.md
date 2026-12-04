@@ -458,6 +458,67 @@ simplified renderings are not a reference.
   - Verified: `cargo check`/`cargo test -p ui-cpui` green (304 tests,
     5 new automations gating/props tests).
 
+- 2026-12-05 (still later) — `conversations` surface wired end-to-end
+  (#422):
+  - `SurfaceDataHost` conversations leg ports `ConversationsSurface`'s
+    container chain over the existing `conversations.rs` port:
+    `conversations: ConversationsStore` (`plugin_list` → enabled →
+    skew → capability → `sessions`, 15 s `refresh_due` heartbeat,
+    keep-last-good sessions on refresh failure, 30 s/10 s capability
+    TTL cache), `conversations_dialogs` per machine
+    (`ConversationsDialog`: session/event expansion, paged
+    `histories`, `search` pages, `shows`/`open_shows`, `index_busy`,
+    plus NEW `history_seq`/`show_seq` fetch-generation maps porting
+    the TS `historySeq`/`showSeq` `cancelled`-guard counters),
+    `conversations_refreshing`, `conversations_status` lifecycle map,
+    `conversations_notices` → `pushNotice` queue.
+  - `ensure_conversations` per frame: dialog slot creation (TS
+    `useState` mount parity), search-query readback from the
+    `stateKey`-named input, mounted refresh heartbeat + `refresh_due`,
+    and the `conversationsCapability` TTL probe.
+  - `conversations_sync_machines` = `initConversations` (online →
+    refresh, offline|disabled → drop state, first-sight/prune +
+    dialog/refreshing retain); `conversations_action` routes
+    `click:Refresh conversations`, `click:Index now` (120 s timeout),
+    `click:Search:search-submit`, `click:Load more:{session_key|search}`,
+    `click:session-toggle:{key}` (collapse drops nested event
+    expansions + `show` slots and bumps both seq generations; expand
+    issues the first `history --session-id --limit 100` page), and
+    `click:event-toggle:{eventKey}` (`show` gated on the advertised
+    `show` command; `findHistoryEvent` re-derives the ref from the
+    accumulated pages).
+  - `history`/`show`/`search`/`index` results settle through
+    `conversations_{history,show,search,index}_result`: seq-guarded
+    writes, first-page failure → `failed` view, later-page failure →
+    `loadError`, search `searched` records the ISSUED query, index
+    pushes `indexNoticeText` info / `Index failed` + `errorText`
+    notices then refreshes.
+  - `conversations_props` serializes the full `FixtureProps` shape —
+    tagged `state.status`, session rows, `cap {commands,
+    mutationCommands}` (sorted), `search` (pages flattened, paging
+    meta from the last page), `expandedSessions`, `historyBySession`
+    tagged `loading|failed|ready` views, `expandedEvents`,
+    `showByEvent` tagged views; `machine` rides along for the
+    fixture's `stateKey`.
+  - Fixture emit updates (`components/conversations_surface.rs`):
+    `row_button` takes an explicit event record — session disclosure
+    emits `click:session-toggle:{key}`, event disclosure
+    `click:event-toggle:{key}`; search submit + both `Load more`
+    buttons carry `eventId`s (`search-submit`/`search`/`{session.key}`)
+    for `click:{label}:{eventId}`; the search `Input` carries
+    `stateKey: conversations:{machine}:search` for `MountCx.
+    named_inputs` readback.
+  - `lib.rs` gained `pub mod conversations` — same dead-store
+    situation as automations; its 16 unit tests now run.
+  - `conversations.rs` gained `pub fn event_key` (the
+    `conversationsEventKey` port — `sessionKey:<event_id|index>`).
+  - Recorded diffs: `formatTime` ISO-slice fallback stays (no
+    `toLocaleString` analogue); dialog has no backdrop/Escape/X
+    dismiss (same gap as sessions/worktrees); `restartedSessions`
+    reads the last page only (canonical folds identically).
+  - Verified: `cargo check`/`cargo test -p ui-cpui` green (324 tests,
+    4 new conversations gating/props tests).
+
 - 2026-12-05 (matrix refresh) — §2.6 same-state matrix re-run at
   `94714750`-era HEAD via `CPUI_APP_BIN` (all 11 scenarios × both
   legs; `single` from the first pass, remaining 10 after a transient
@@ -477,7 +538,8 @@ menus + the agent hover card + live organize map landed); §1.4
 rename/drag + ⋯ surface-row → surface-content
 wiring (machines/sessions/agent-details/worktrees/mcp/usage/automations
 wired; other
-kinds still pending placeholders); §1.5 pane drag-swap +
+kinds still pending placeholders — conversations now wired);
+§1.5 pane drag-swap +
 `WorkspaceContextCard`/`PaneContextCard` body;
 ⌘⌥Arrow chord verified (`pane_focus_chord` + all canonical guards). §1.6 store parity + resize-handle a11y verified + overflow
 chevrons; header split buttons now render disabled (not absent)
@@ -653,7 +715,7 @@ scroll-offset API), remaining surface contents, detail polish.
 | Panel renders when `isOpen` **even with zero surfaces** → `PanelEmptyState` "Open a surface" launcher | renders on `is_open` always; zero surfaces → `panel_empty_state` launcher rows (canonical 17-action order) | implemented |
 | Tab bar = 52px row: scrollable chip tabs (`h-6` chips, icon+`max-w-36 truncate` title, active accent+ring, × `icon-xs`), overflow chevrons, "+" add `Menu` (17 surfaces, git/agent-details pane-scoped + disabled), "Hide panel" `icon-xs` | 52px tab bar — canonical chip metrics (h-6, pl-1/pr-1.5, gap-0.5, inner px-1.5 py-0.5, icon 14, title 12px max-w-36 clip, × 24px/12px always painted per tab_strip convention), "+"/hide 24px `icon-xs` boxes, canonical paddings; "+" `panel_add_menu` (17-order, anchored, light-dismiss) + "Hide panel" `SidebarCollapsed` glyph | implemented — chip strip is `ui.scroll().flex_row()` (horizontal scroll landed); overflow chevrons + active-tab scrollIntoView + tab drag-reorder + × hover-reveal gating remain (no public scroll-offset API; recorded diffs) |
 | All surfaces stay mounted (hidden inactive) — scroll/selection survives | data pumps stay live for every open surface; only the active surface paints | implemented |
-| Surface contents — 17 kinds; canonical `WorktreesSurface` (#114/#333): `worktree.list` keyed by `{workspace_id}`/`{cwd}` request key, entry rows (Open/Focus/Remove, `eventId`=path), remove-confirm dialog + force `Switch`, create form (branch/base/label → `worktree.create`), keyed `confirmRemove`/`busy`/`createDisabled` parity | `worktrees` + `mcp` + `usage` wired end-to-end — worktrees: `SurfaceDataHost::ensure_worktrees`/`worktrees_action`/`worktrees_props` + `components/worktrees_surface.rs` port (real `ui.text_input` create fields in `MountCx.worktrees`, scope-keyed; `worktrees_retain_scope` per frame = unmount parity); mcp: `ensure_mcp`/`mcp_action`/`mcp_props` + `mcp_sync_machines` (`initMcp` lifecycle) over the existing `mcp.rs` `McpStore` port, `McpSurfaceFixture` render; usage: `ensure_usage`/`usage_action`/`usage_props` + `usage_sync_machines` (`initUsage`) over the `usage.rs` `UsageStore`/`UsageDialog` port — `stateKey` named inputs for the three filter fields, `sections_due` debounce → `usage`/`cost`/`divergence` `plugin_call`s at 60 s, full `FixtureProps` serializer; machines/sessions/agent-details/automations already wired; remaining 10 kinds still placeholders | implemented for worktrees+mcp+usage+automations — remaining kinds pending |
+| Surface contents — 17 kinds; canonical `WorktreesSurface` (#114/#333): `worktree.list` keyed by `{workspace_id}`/`{cwd}` request key, entry rows (Open/Focus/Remove, `eventId`=path), remove-confirm dialog + force `Switch`, create form (branch/base/label → `worktree.create`), keyed `confirmRemove`/`busy`/`createDisabled` parity | `worktrees` + `mcp` + `usage` wired end-to-end — worktrees: `SurfaceDataHost::ensure_worktrees`/`worktrees_action`/`worktrees_props` + `components/worktrees_surface.rs` port (real `ui.text_input` create fields in `MountCx.worktrees`, scope-keyed; `worktrees_retain_scope` per frame = unmount parity); mcp: `ensure_mcp`/`mcp_action`/`mcp_props` + `mcp_sync_machines` (`initMcp` lifecycle) over the existing `mcp.rs` `McpStore` port, `McpSurfaceFixture` render; usage: `ensure_usage`/`usage_action`/`usage_props` + `usage_sync_machines` (`initUsage`) over the `usage.rs` `UsageStore`/`UsageDialog` port — `stateKey` named inputs for the three filter fields, `sections_due` debounce → `usage`/`cost`/`divergence` `plugin_call`s at 60 s, full `FixtureProps` serializer; machines/sessions/agent-details/automations/conversations already wired; remaining 9 kinds still placeholders | implemented for worktrees+mcp+usage+automations+conversations — remaining kinds pending |
 | `ownsDesktopTitleBar` on Electron wide → drag region + WCO inset + fixed controls strip | n/a decision needed for CPUI window chrome (L1a) | contract decision — record |
 | Narrow sheet mode (`max-width: 980px`) | deferred divergence already recorded | keep recorded |
 | Resize handle: absolute left-edge 4px strip, `role=separator`, drag + ArrowLeft/Right ±16 (Shift ±48), `aria-valuemin/max/now`, persist on release | custom `panel_resize_handle` — 5px grab strip + 1px line, `CursorIcon::ResizeHorizontal`, drag (panel on right → left-drag grows) + ArrowLeft/Right ±16 / Shift ±48 while focused, persist on release | implemented — `ui.resizable` was replaced by the custom handle so Shift ±48 landed; ARIA separator semantics unported (no row-level a11y API) |

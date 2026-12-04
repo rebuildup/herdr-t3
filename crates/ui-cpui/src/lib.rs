@@ -11,6 +11,7 @@ pub mod bridge_host;
 pub mod checkpoints;
 pub mod components;
 pub mod context_card;
+pub mod conversations;
 pub mod forensics;
 pub mod git;
 pub mod host;
