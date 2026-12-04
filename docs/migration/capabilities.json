@@ -885,15 +885,28 @@
    "side_effects": [
     "may open files/URLs via OS"
    ],
-   "scenarios": [],
+   "scenarios": [
+    "shared/protocol.test.ts",
+    "crates/herdr-ui/tests/pane_terminal.rs",
+    "crates/ui-cpui/tests/terminal_live.rs"
+   ],
    "evidence": [
     "shared/protocol.ts",
-    "src/lib/ghostty/renderer.ts"
+    "src/lib/ghostty/renderer.ts",
+    "crates/herdr-ui/src/pane_terminal.rs",
+    "crates/herdr-ui/src/app_view.rs",
+    "crates/ui-cpui/src/terminal_host.rs",
+    "crates/ui-cpui/tests/terminal_live.rs",
+    "docs/design/evidence/938-live/terminal-live.json",
+    "docs/design/evidence/938-live/windows-terminal-live.json",
+    "docs/design/evidence/938-live/windows-link-opened.txt"
    ],
-   "stage": "contract-defined",
+   "stage": "switched",
    "status": {
     "implemented": true,
-    "known_issues": [],
+    "known_issues": [
+     "GPUI canonical path consumes the #751 link pipeline (hover-debounced pane.link.resolve, set_link_regions, press/release pane.link.activate); the CPUI port landed via #1032/#1035 and is live-verified 11/11 on macOS and Windows 11 (#938, PR #1066). The Electron/Web fallback retains src/lib/ghostty/renderer.ts link handling until the old-path removal gate."
+    ],
     "os_gaps": [],
     "upstream_deps": [],
     "excluded": false
