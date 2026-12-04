@@ -26,6 +26,10 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
 pub mod notices;
+/// Structured copy candidates (issue #429) — ported from
+/// `src/lib/reportCopy.ts` for the GPUI/CPUI copy dialogs; shared
+/// between `herdr-ui` and `ui-cpui`.
+pub mod report_copy;
 
 /* --------------------------- JS semantics helpers ---------------------- */
 
