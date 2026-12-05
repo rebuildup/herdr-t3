@@ -143,6 +143,23 @@ fn opt_count(n: &Option<serde_json::Number>) -> String {
 
 /* ------------------------------- view state ---------------------------- */
 
+/// Workspace drag state — see [`SidebarView::ws_drag`].
+#[derive(Debug, Clone)]
+pub struct WsDragState {
+    /// Drag machine id — cross-machine drops never fire (canonical
+    /// `drag.machine !== machineId` guard).
+    pub machine: String,
+    /// Dragged workspace id (`workspace.move` payload on commit).
+    pub id: String,
+    /// Pointer y at press — the 4px activation threshold anchor.
+    pub start_y: f32,
+    /// The drag passed its threshold; click-select is suppressed.
+    pub active: bool,
+    /// Live canonical insert index within the drag machine's ordered
+    /// workspace list (pre-removal; `len` appends).
+    pub drop: Option<usize>,
+}
+
 pub struct SidebarView {
     query: String,
     collapsed: HashMap<String, bool>,
@@ -150,6 +167,12 @@ pub struct SidebarView {
     shelf_limits: HashMap<String, usize>,
     /// Machine folder id under the pointer (hover-reveal "+" affordance).
     hovered_folder: Option<String>,
+    /// In-flight workspace drag-reorder (canonical `WorkspaceSidebar`
+    /// HTML5 drag, issue #111/#1015): press origin + machine + ws id,
+    /// active past a 4px vertical threshold; `drop` is the live
+    /// pre-removal insert index within the drag machine's ordered
+    /// workspace list. Disabled while searching.
+    ws_drag: Option<WsDragState>,
     /// Shelf flags changed this frame → persisted at end of `render`.
     shelves_dirty: bool,
     /// Workspace context-menu anchor + `(machine_id, workspace_id)`
@@ -207,6 +230,7 @@ impl SidebarView {
             shelves,
             shelf_limits,
             hovered_folder: None,
+            ws_drag: None,
             shelves_dirty: false,
             ws_menu: Rc::new(RefCell::new(None)),
             confirm_close: Rc::new(RefCell::new(None)),
@@ -570,6 +594,10 @@ fn body(
 
     ui.column().w_fill().h_fill().children(|ui| {
         ui.column().w_fill().h(list_h).children(|ui| {
+            // Visible workspace rows this frame — `(machine, ws_id,
+            // index-in-machine, rect)` feeding the drag state machine
+            // below (canonical `orderedIds` + row hit-testing).
+            let mut row_entries: Vec<(String, String, usize, cpui::Rect)> = Vec::new();
             ui.scroll().w_fill().h_fill().children(|ui| {
                 if searching && filtered.is_empty() {
                     center_note(ui, "No workspaces found", tokens);
@@ -607,6 +635,23 @@ fn body(
                     .px(CONTENT_INSET)
                     .gap(1.0)
                     .children(|ui| {
+                        // Drag-reorder render state (canonical
+                        // `WorkspaceSidebar` HTML5 drag, issue #111):
+                        // dragged row `opacity-60`, full-width 2px
+                        // primary insert bar at the row gap.
+                        let ws_drag_render = view.ws_drag.as_ref().and_then(|d| {
+                            if d.active {
+                                Some((d.machine.clone(), d.id.clone(), d.drop))
+                            } else {
+                                None
+                            }
+                        });
+                        let ws_dragging = view
+                            .ws_drag
+                            .as_ref()
+                            .map(|d| d.active)
+                            .unwrap_or(false);
+                        let primary = tokens.primary;
                         if grouped {
                             for m in &machines {
                                 let id = mid(m).to_string();
@@ -615,7 +660,8 @@ fn body(
                                 let collapsed = view.collapsed.get(&id).copied().unwrap_or(false);
                                 folder_header(ui, view, bridge, m, wss.len(), collapsed);
                                 if !collapsed {
-                                    for ws in wss {
+                                    let ws_len = wss.len();
+                                    for (ws_index, ws) in wss.iter().enumerate() {
                                         let branch = worktrees.branch(
                                             mid(m),
                                             ws.workspace_id.as_deref().unwrap_or(""),
@@ -625,27 +671,194 @@ fn body(
                                                 mid(m),
                                                 ws.workspace_id.as_deref().unwrap_or(""),
                                             ));
-                                        workspace_row(
+                                        let wsid =
+                                            ws.workspace_id.clone().unwrap_or_default();
+                                        let row_machine = id.clone();
+                                        let is_dragged = ws_drag_render
+                                            .as_ref()
+                                            .map(|(dm, did, _)| {
+                                                dm == &row_machine && did == &wsid
+                                            })
+                                            .unwrap_or(false);
+                                        let insert_here = ws_drag_render
+                                            .as_ref()
+                                            .and_then(|(dm, _, d)| {
+                                                if dm == &row_machine { *d } else { None }
+                                            })
+                                            .map(|d| d == ws_index)
+                                            .unwrap_or(false);
+                                        if insert_here {
+                                            ws_insert_bar(ui, primary);
+                                        }
+                                        let (rect, pressed) = workspace_row(
                                             ui, view, bridge, router, machine, m, ws, branch, true,
-                                            is_active,
+                                            is_active, is_dragged, ws_dragging,
                                         );
+                                        row_entries.push((
+                                            row_machine.clone(),
+                                            wsid.clone(),
+                                            ws_index,
+                                            rect,
+                                        ));
+                                        if pressed && !searching {
+                                            if let Some((_, y)) = ui.input().pointer {
+                                                view.ws_drag = Some(WsDragState {
+                                                    machine: row_machine.clone(),
+                                                    id: wsid.clone(),
+                                                    start_y: y,
+                                                    active: false,
+                                                    drop: None,
+                                                });
+                                            }
+                                        }
+                                    }
+                                    // End-of-machine insert bar.
+                                    let end_insert = ws_drag_render
+                                        .as_ref()
+                                        .and_then(|(dm, _, d)| {
+                                            if dm == &id { *d } else { None }
+                                        })
+                                        .map(|d| d == ws_len)
+                                        .unwrap_or(false);
+                                    if end_insert {
+                                        ws_insert_bar(ui, primary);
                                     }
                                 }
                             }
                         } else {
+                            let mut per_machine_index: HashMap<String, usize> = HashMap::new();
                             for (m, ws) in &filtered {
                                 let branch = worktrees
                                     .branch(mid(m), ws.workspace_id.as_deref().unwrap_or(""));
                                 let is_active = active
                                     == Some((mid(m), ws.workspace_id.as_deref().unwrap_or("")));
-                                workspace_row(
+                                let row_machine = mid(m).to_string();
+                                let ws_index = {
+                                    let c = per_machine_index
+                                        .entry(row_machine.clone())
+                                        .or_insert(0);
+                                    let i = *c;
+                                    *c += 1;
+                                    i
+                                };
+                                let wsid = ws.workspace_id.clone().unwrap_or_default();
+                                let is_dragged = ws_drag_render
+                                    .as_ref()
+                                    .map(|(dm, did, _)| dm == &row_machine && did == &wsid)
+                                    .unwrap_or(false);
+                                let insert_here = ws_drag_render
+                                    .as_ref()
+                                    .and_then(|(dm, _, d)| {
+                                        if dm == &row_machine { *d } else { None }
+                                    })
+                                    .map(|d| d == ws_index)
+                                    .unwrap_or(false);
+                                if insert_here {
+                                    ws_insert_bar(ui, primary);
+                                }
+                                let (rect, pressed) = workspace_row(
                                     ui, view, bridge, router, machine, m, ws, branch, false,
-                                    is_active,
+                                    is_active, is_dragged, ws_dragging,
                                 );
+                                row_entries.push((
+                                    row_machine.clone(),
+                                    wsid.clone(),
+                                    ws_index,
+                                    rect,
+                                ));
+                                if pressed && !searching {
+                                    if let Some((_, y)) = ui.input().pointer {
+                                        view.ws_drag = Some(WsDragState {
+                                            machine: row_machine.clone(),
+                                            id: wsid.clone(),
+                                            start_y: y,
+                                            active: false,
+                                            drop: None,
+                                        });
+                                    }
+                                }
+                            }
+                            // End-of-list insert bar (flat mode — the
+                            // single drag machine's tail).
+                            if let Some((dm, _, Some(d))) = ws_drag_render.as_ref() {
+                                let tail = per_machine_index.get(dm).copied().unwrap_or(0);
+                                if *d == tail {
+                                    ws_insert_bar(ui, primary);
+                                }
                             }
                         }
                     });
             });
+            // Workspace drag state machine — vertical variant of the
+            // tab/chip drags: 4px threshold, y-midpoint insert index
+            // within the drag machine's rows (cross-machine and
+            // dragged-row hovers never update, canonical dragover
+            // guards), release commit `workspace.move` — herdr
+            // `insert_index` is pre-removal, adjacent drops no-op
+            // (`moveInsertIndex`, herdr 0.9.5). Releasing outside
+            // the machine's rows or back on the dragged row cancels.
+            let mut held_ws_drag = view.ws_drag.take();
+            if let Some(drag) = held_ws_drag.as_mut() {
+                if ui.input().down {
+                    if let Some((_, y)) = ui.input().pointer {
+                        if !drag.active && (y - drag.start_y).abs() > 4.0 {
+                            drag.active = true;
+                        }
+                        if drag.active {
+                            for (m, id, idx, r) in &row_entries {
+                                if *m != drag.machine || *id == drag.id {
+                                    continue;
+                                }
+                                if y >= r.y && y < r.y + r.h {
+                                    drag.drop = Some(
+                                        if y < r.y + r.h / 2.0 { *idx } else { *idx + 1 },
+                                    );
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    let commit = drag
+                        .active
+                        .then(|| (drag.machine.clone(), drag.id.clone(), drag.drop));
+                    held_ws_drag = None;
+                    if let Some((dmach, did, drop)) = commit {
+                        let over_target = ui
+                            .input()
+                            .pointer
+                            .map(|(_, y)| {
+                                row_entries.iter().any(|(m, id, _, r)| {
+                                    *m == dmach && *id != did && y >= r.y && y < r.y + r.h
+                                })
+                            })
+                            .unwrap_or(false);
+                        if let (Some(to), true) = (drop, over_target) {
+                            let ordered: Vec<String> = workspaces_by_machine
+                                .get(&dmach)
+                                .map(|wss| {
+                                    wss.iter()
+                                        .filter_map(|w| w.workspace_id.clone())
+                                        .collect()
+                                })
+                                .unwrap_or_default();
+                            if let Some(from) = ordered.iter().position(|id| *id == did) {
+                                if to != from && to != from + 1 {
+                                    let _ = bridge.rpc(
+                                        &dmach,
+                                        "workspace.move",
+                                        json!({
+                                            "workspace_id": did,
+                                            "insert_index": to,
+                                        }),
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            view.ws_drag = held_ws_drag;
         });
         // Hover-card state is per-frame: the hovered `agent_row`
         // re-sets it below; no row hovered → card hides.
@@ -894,6 +1107,20 @@ fn folder_context_menu(
 
 /* ---------------------------- workspace row ---------------------------- */
 
+/// Drop-insert bar for workspace drag-reorder — canonical `absolute
+/// h-0.5 w-full bg-primary` at the target row's edge. Rendered as a
+/// zero-height column child whose 2px bar floats up over the 1px row
+/// gap (zero-height slot + negative offset — the same overlay trick
+/// as the horizontal tab/chip insert bars).
+fn ws_insert_bar(ui: &mut Ui<'_>, primary: cpui::Color) {
+    ui.row().w_fill().h(0.0).children(|ui| {
+        ui.container(cpui::Style::default().w(cpui::Sizing::FILL).h(2.0))
+            .offset(0.0, -1.0)
+            .bg(primary)
+            .children(|_| {});
+    });
+}
+
 /// `WorkspaceRow` — two-line row: identity glyph sm + title + meta
 /// (branch · `Nt · Np` · machine label on flat rows).
 #[allow(clippy::too_many_arguments)]
@@ -908,10 +1135,12 @@ fn workspace_row(
     branch: Option<&str>,
     in_folder: bool,
     is_active: bool,
-) {
+    is_dragged: bool,
+    suppress_click: bool,
+) -> (cpui::Rect, bool) {
     let ws_id = ws.workspace_id.clone().unwrap_or_default();
     if ws_id.is_empty() {
-        return;
+        return (cpui::Rect::default(), false);
     }
     let title = workspace_title(ws, branch);
     let mut meta: Vec<String> = Vec::new();
@@ -944,6 +1173,7 @@ fn workspace_row(
         .rounded(CONTROL_RADIUS)
         .when(is_active, |r| r.bg(t.sidebar_row_selected))
         .when(!is_active, |r| r.hover(|s| s.bg(t.sidebar_row_hover)))
+        .when(is_dragged, |r| r.opacity(0.6))
         .children_with_response(|ui| {
             agent_status::render_identity(
                 ui,
@@ -964,7 +1194,8 @@ fn workspace_row(
     if response.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
     }
-    if response.clicked() {
+    let pressed = response.pressed();
+    if response.clicked() && !suppress_click {
         bridge.select_workspace(&m, &wsid, &cur);
         router.navigate(&Router::workspace_hash(&m, &wsid));
     }
@@ -973,6 +1204,7 @@ fn workspace_row(
     if response.secondary_clicked() {
         *view.ws_menu.borrow_mut() = Some((response.rect(), m.clone(), wsid.clone()));
     }
+    (response.rect(), pressed)
 }
 
 /// Workspace `ContextMenu` — right-click on a `WorkspaceRow` (#1015

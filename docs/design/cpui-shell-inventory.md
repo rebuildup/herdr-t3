@@ -537,9 +537,7 @@ simplified renderings are not a reference.
   (a wedged vite accepting TCP but never responding previously
   hung the probe indefinitely).
 
-Still open per §1: §1.3 workspace drag-reorder (connection
-note landed; `closed`→retrying leg recorded; all three sidebar context
-menus + the agent hover card + live organize map landed); §1.4
+Still open per §1: §1.4
 rename/drag + ⋯ surface-row → surface-content
 wiring (machines/sessions/agent-details/worktrees/mcp/usage/automations
 wired; other
@@ -651,9 +649,9 @@ migration); horizontal scrolling landed on both tab strips
 scroll-offset blocker — right-panel overflow chevrons + active-chip
 scrollIntoView and the left-strip overflow fade are ported; remaining:
 `WorkspaceContextCard`/`PaneContextCard` (L3 composites — trigger
-landed), drag interactions (sidebar workspace reorder, pane
-drag-swap — tab strip + panel chip reorder landed via
-`MountCx::tab_drag`/`panel_chip_drag`), remaining surface
+landed), drag interactions (pane
+drag-swap — tab strip + panel chip + sidebar workspace reorder landed via
+`MountCx::tab_drag`/`panel_chip_drag`/`SidebarView::ws_drag`), remaining surface
 contents, detail polish.
 
 ## 1. Region inventory — canonical vs CPUI product path
@@ -685,7 +683,7 @@ contents, detail polish.
 | Empty states: `No workspaces found` (search), `No workspaces yet` + CTA (bridge open, snapshots settled) | `center_note` "No workspaces found" + `empty_state` "No workspaces yet" with bordered New-workspace CTA (`snapshots_pending` gate) | implemented |
 | Workspace list: **flat** when ≤1 machine or searching; **machine folder groups** when >1 machine (folder header: Monitor/WifiOff icon + label + count + chevron, collapse toggle, hover "+" new-workspace, context menu Connect/Disconnect/New workspace here) | `grouped = !searching && machines.len() > 1`; `folder_header` — Monitor/WifiOff + label + count + chevron + collapse toggle + hover "+" + secondary-click `folder_context_menu` (Connect→`machine_connect` when offline / Disconnect→`machine_disconnect` otherwise, "New workspace here"→`workspace.create`+`focus`; item icons Wifi/WifiOff/Edit — Unplug/SquarePen approximations) | implemented — "+" hit-target folded into row |
 | `WorkspaceRow`: two-line row — `AgentIdentityIcon` sm + title (`workspaceTitle` incl. branch) + meta (`branch · {t}t · {p}p · machine label` on flat rows); active = `bg-sidebar-row-active` + medium + light ring; click → `selectWorkspace` + focus handoff; context menu (Focus/Rename/New workspace here/Copy ID/Close) | two-line row + status icon + meta; click → select+navigate; context menu canonical order (Focus/Rename…/New workspace here/Copy workspace ID/Close) with item icons (Mouse/Edit/Edit/Copy/Close approximations) | implemented — Copy workspace ID via `ui.copy_text`; Rename… opens RenameDialog |
-| Workspace drag-reorder (`workspace.move`) | absent | interaction gap — record (HTML5 DnD has no CPUI equivalent yet; same class as pane drag-swap) |
+| Workspace drag-reorder (`workspace.move`) | `WsDragState` on `SidebarView` — per-row press arms, 4px y-threshold activates, insert index from pointer vs row vertical midpoint within the drag machine's rows only (cross-machine + dragged-row hovers never update, canonical dragover guards), release commit `workspace.move` pre-removal `insert_index` with adjacent-drop no-ops per `moveInsertIndex`, cancel on release outside the machine's rows or back on the dragged row; dragged row opacity-60 + full-width 2px primary insert-bar overlays (zero-height slot + negative offset); disabled while searching (canonical `wsDragEnabled`) | implemented — vertical variant of the tab/chip drag machines |
 | Rename dialog / close confirm dialog | `RenameDialog` ported (workspace/tab/pane via `bridge.rename`); inline tab rename (double-click); `confirmClose` dialog gated on `getGeneralSettings().confirmCloseWorkspace` + `pane_count > 0` — title "Close workspace", quoted title + pane count (pluralised), Cancel ghost + destructive "Close workspace" → `workspace.close` | implemented — close-confirm dialog ported (`confirm_close_dialog` in `sidebar.rs`, setting read per frame from `herdr-t3:settings:general`) |
 | Agents shelves: bottom dock (md+) / inline (<md) — Attention/Done/Working/Idle/Snoozed/Settled `CollapsibleSectionHeader`s (chevron+label+count, persisted `herdr-t3:sidebar:agents:{section}`, attention default open), `AgentRow`s (identity glyph + context line + work-target line + meta), `ShowMoreButton` progressive disclosure, route-agent pinning | `agent_model` (`collect_agent_entries`+`partition_agents`+signature counts+route pin) + `agents_dock`/`shelf`/`agent_row` + `SidebarView` shelf persistence via `LocalStorage` | implemented — organize map is the live `InboxView` projection (plugin-backed) |
 | `AgentRow` context menu + `AgentHoverCard` tooltip + organize actions (plugin-backed) | context menu (Focus/Details…/organize section/Copy pane+workspace ID) + hover card overlay reusing `render_agent_hover_card` (anchored right of row, popover surface — no glass/offset/delay approximations recorded) | implemented — `inbox_view.rs` driver wires `InboxStore` into the frame loop (`plugin_list`→skew→`capability`→`list` per machine, 15s throttle + online-transition/forced refresh, `inb-` rpc_result claims, #173 legacy migration with snooze→settle `usage` downgrade, mutation/migration failure toasts); organize section shows Restore/Settle/Snooze presets or the unavailable-reason row — presets flatten the canonical `ContextMenuSub` into sibling items (recorded approximation); snoozed rows append `until {iso-slice}` meta from the surviving organize record |
