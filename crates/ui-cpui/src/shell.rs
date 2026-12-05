@@ -2366,11 +2366,26 @@ fn rename_dialog(
                             .text_color(t.muted_foreground);
                         // Editable draft via rename_draft RefCell —
                         // scoped borrow_mut + drop (git_surface pattern).
-                        {
+                        // Canonical focuses (and selects) the input on
+                        // open — claim focus once per dialog session;
+                        // the select-all tail is a recorded gap (cpui
+                        // has no programmatic selection).
+                        let input_resp = {
                             let mut value = bridge.rename_draft.borrow_mut();
-                            let el = ui.text_input(&mut value).w_fill().placeholder("Name");
-                            drop(el);
+                            ui.text_input(&mut value).w_fill().placeholder("Name").response()
+                        };
+                        let claimed = ui.local(
+                            ("rename-dialog-autofocus", kind, id),
+                            || false,
+                        );
+                        if !claimed && !input_resp.focused() {
+                            ui.focus(&input_resp);
                         }
+                        ui.local_mut(
+                            ("rename-dialog-autofocus", kind, id),
+                            || false,
+                            |v| *v = true,
+                        );
                         // Enter submits, Escape cancels.
                         let pressed = ui.input().keys.clone();
                         if pressed.contains(&Key::Enter) {
