@@ -1105,7 +1105,7 @@ fn number_label(n: Option<&Number>) -> Option<String> {
 }
 
 /// Glyph painter — lucide `IconName` at `size` px in `color`.
-fn icon(ui: &mut Ui<'_>, name: IconName, size: f32, color: cpui::Color) {
+pub fn icon(ui: &mut Ui<'_>, name: IconName, size: f32, color: cpui::Color) {
     ui.canvas(size, size).paint(move |p| {
         p.icon(name, cpui::Rect::new(0.0, 0.0, size, size), color);
     });
@@ -1256,6 +1256,9 @@ fn content_region(
     worktrees: &WorktreeIndex,
     context_cards: &mut crate::context_card::ContextCardStore,
 ) {
+    // `ContextCardTrigger` anchor rect — written by the header, read by
+    // the card render below (the popover-mode anchor).
+    let trigger_rect_cell = std::cell::Cell::new(None::<cpui::Rect>);
     ui.row().w_fill().h_fill().children(|ui| {
         ui.column().w_fill().h_fill().children(|ui| {
             if !is_settings {
@@ -1268,6 +1271,7 @@ fn content_region(
                     worktrees,
                     context_cards,
                     &mut panel.cx,
+                    &trigger_rect_cell,
                 );
                 let divider = ui.theme().border;
                 ui.column().w_fill().h(1.0).bg(divider);
@@ -1275,17 +1279,76 @@ fn content_region(
             if is_settings {
                 settings_panel(ui);
             } else {
-                pane_grid(
-                    ui,
-                    bridge,
-                    machine,
-                    snapshot,
-                    host,
-                    workspace_id,
-                    frame_area_w,
-                    frame_area_h,
-                    router,
+                // The canvas container the inline card positions in —
+                // the TS `canvasAreaRef` ResizeObserver analog.
+                let (_, canvas_resp) = ui.column().w_fill().h_fill().children_with_response(|ui| {
+                    pane_grid(
+                        ui,
+                        bridge,
+                        machine,
+                        snapshot,
+                        host,
+                        workspace_id,
+                        frame_area_w,
+                        frame_area_h,
+                        router,
+                    );
+                });
+                // `WorkspaceContextCard` — rendered while the persisted
+                // per-scope open flag is set and a focused pane exists.
+                let card_scope = format!(
+                    "{machine}\n{}",
+                    workspace_id.unwrap_or("")
                 );
+                if context_cards.snapshot(&card_scope).open {
+                    let view = derive_workspace(snapshot, workspace_id);
+                    if let Some(focused) = view.focused_pane {
+                        if let Some(anchor) = trigger_rect_cell.get() {
+                            let agents: Vec<protocol_codec::AgentInfo> = snapshot
+                                .and_then(|s| s.agents.clone())
+                                .unwrap_or_default();
+                            let focused_agent = agents
+                                .iter()
+                                .find(|a| a.pane_id.as_deref() == focused.pane_id.as_deref())
+                                .cloned();
+                            let machine_label = bridge
+                                .machines
+                                .iter()
+                                .find(|m| m.id.as_deref() == Some(machine))
+                                .and_then(|m| m.label.clone().or_else(|| m.id.clone()))
+                                .unwrap_or_else(|| machine.to_string());
+                            let ws_id = workspace_id.unwrap_or("");
+                            let branch = worktrees.branch(machine, ws_id).map(str::to_string);
+                            let input = crate::context_card_view::ContextCardInput {
+                                machine,
+                                machine_label: &machine_label,
+                                show_machine: bridge.machines.len() > 1,
+                                pane: focused,
+                                agent: focused_agent.as_ref(),
+                                workspace: view.workspace,
+                                branch: branch.as_deref(),
+                                agents: &agents,
+                                scope: &card_scope,
+                            };
+                            let now = panel.now_ms();
+                            let close_requested = std::cell::Cell::new(false);
+                            crate::context_card_view::workspace_context_card(
+                                ui,
+                                bridge,
+                                panel,
+                                &input,
+                                canvas_resp.rect(),
+                                anchor,
+                                dark,
+                                now,
+                                &close_requested,
+                            );
+                            if close_requested.get() {
+                                context_cards.set_open(&card_scope, false);
+                            }
+                        }
+                    }
+                }
             }
         });
         // Right panel: 5px edge-drag handle + the panel column, only
@@ -1354,6 +1417,7 @@ fn workspace_header(
     worktrees: &WorktreeIndex,
     context_cards: &mut crate::context_card::ContextCardStore,
     cx: &mut MountCx,
+    trigger_rect_out: &std::cell::Cell<Option<cpui::Rect>>,
 ) {
     let theme = ui.theme();
     let view = derive_workspace(snapshot, workspace_id);
@@ -1567,6 +1631,10 @@ fn workspace_header(
                     if card_enabled && card_resp.clicked() {
                         context_cards.toggle(&card_scope);
                     }
+                    // Stash the trigger rect for the card's popover-mode
+                    // anchor (`contextCardStore.anchors` analog — the TS
+                    // registers the element; cpui passes rects).
+                    trigger_rect_out.set(Some(card_resp.rect()));
                     ui.tooltip(&card_resp, "Context");
                 }
 

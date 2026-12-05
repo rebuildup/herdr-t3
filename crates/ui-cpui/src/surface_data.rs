@@ -656,6 +656,24 @@ impl SurfaceDataHost {
         Self::default()
     }
 
+    /// Read access to the automations store — the context card's
+    /// store-backed slice (`useAutomationsState`).
+    pub fn automations(&self) -> &AutomationsStore {
+        &self.automations
+    }
+
+    /// Read access to the conversations store — the context card's
+    /// past-sessions slice (`useConversationsState`).
+    pub fn conversations(&self) -> &ConversationsStore {
+        &self.conversations
+    }
+
+    /// Read access to the usage store — the context card's quota
+    /// slice (`useUsageState`).
+    pub fn usage(&self) -> &UsageStore {
+        &self.usage
+    }
+
     fn call_id(&mut self, prefix: &str) -> String {
         self.next_id += 1;
         format!("surf-{prefix}-{}", self.next_id)
