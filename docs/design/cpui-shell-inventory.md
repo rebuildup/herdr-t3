@@ -728,7 +728,7 @@ workspace reorder (`SidebarView::ws_drag`), pane drag-swap
 | Canonical | CPUI today | Verdict |
 | --- | --- | --- |
 | `SidebarProvider` + resizable offcanvas `Sidebar` (min 208, max `window-640`, default 256, persisted `herdr-t3:sidebar-width`, open flag `herdr-t3:sidebar-open`) | `ui.resizable` split, same metrics/persistence (`shell.rs`) | verified — canonical `sidebarMinimumWidth = max(208, brandWidth)` where `brandWidth` is the wordmark+insets probe; that content stays well under 208px, so the fixed `SIDEBAR_MIN_WIDTH` floor is equivalent; `max = window−640` and `shouldAcceptWidth` growth gate match `max_w`/`MAIN_CONTENT_MIN_WIDTH` |
-| `SidebarRail` (5px hit, 1px line, dbl-click reset) | engine `resizable` splitter | keep; dbl-click reset is a recorded gap (no engine hook) |
+| `SidebarRail` (5px hit, 1px line, dbl-click reset) | engine `resizable` splitter + `reset_to` (vendored patch #23 — divider `double_clicked` resets the first pane) wired `.reset_to(SIDEBAR_DEFAULT_WIDTH)` | implemented — reset persists the default width on settle rather than removing the storage key (canonically `removeItem`; outcome identical while the default constant holds) |
 | Floating `SidebarControl` trigger (fixed, ⌘B, ghost `PanelLeft`/`PanelLeftClose` by `isOpen`, tooltip "Toggle main sidebar (⌘B)") | overlay trigger at controls-left/topbar-center, state-swapped `IconName::Sidebar`/`SidebarCollapsed`, ⌘B chord | implemented — tooltip + `aria-pressed` unported (no row-level a11y/hover-tooltip API); chrome geometry stays the macOS approximation until WindowChrome wiring |
 | macOS traffic-light inset (`--workspace-controls-left`) / Windows WCO | L1a vendored titlebar; header drag regions | partial — verify inset parity in proof |
 

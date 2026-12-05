@@ -775,11 +775,14 @@ impl ShellView {
         ui.row().w_fill().h_fill().children(|ui| {
             if *sidebar_open {
                 // Engine-native rail: drag + arrow keys + a11y splitter,
-                // min 208 / max window-640 per the contract.
+                // min 208 / max window-640 per the contract; double-click
+                // resets to the default width (canonical `SidebarRail`
+                // `onDoubleClick={resetSidebarWidth}`, vendored patch #23).
                 let max_w = (win_w - MAIN_CONTENT_MIN_WIDTH).max(SIDEBAR_MIN_WIDTH);
                 ui.resizable(sidebar_width)
                     .min(SIDEBAR_MIN_WIDTH)
                     .max(max_w)
+                    .reset_to(SIDEBAR_DEFAULT_WIDTH)
                     .first(|ui| {
                         self.sidebar_view.render(
                             ui,

@@ -343,3 +343,12 @@ horizontal }`; `Ui::set_scroll_offset(handle, px)` queues a request in
 `Context::scroll_pending`, consumed by `scroll_state` as the area next
 opens so it lands on the following build pass. Pending entries are
 dropped with their scroll state in the per-frame retain sweep.
+
+Twenty-third addition — `Resizable::reset_to` (hoxay #1015 L1b
+sidebar-rail parity): the canonical `SidebarRail` double-click resets
+the sidebar to its default width (`onDoubleClick={resetSidebarWidth}`),
+but the engine divider swallowed clicks without exposing them. The
+builder carries an optional reset size; when the divider response
+reports `double_clicked` (already computed by `Ui::respond`), the
+first-pane value resets before the keyboard/pointer math so a same-frame
+drag still wins. Default (`None`) preserves stock behavior.
