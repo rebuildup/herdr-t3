@@ -560,6 +560,12 @@ fn body(
     let searching = !view.query.trim().is_empty();
     let q = view.query.trim().to_lowercase();
 
+    // Folder-header hover reveal, one frame late (same pattern as
+    // `tab_hover`): `take` reads last frame's hovered machine and
+    // clears the slot, so a non-hovered row never clobbers a sibling
+    // and a stale Some never survives the pointer leaving.
+    let folder_hover_frame = view.hovered_folder.take();
+
     // `workspacesByMachine` — stale machines show no rows.
     let mut workspaces_by_machine: HashMap<String, Vec<&WorkspaceInfo>> = HashMap::new();
     for m in &machines {
@@ -673,7 +679,8 @@ fn body(
                                 let wss =
                                     workspaces_by_machine.get(&id).cloned().unwrap_or_default();
                                 let collapsed = view.collapsed.get(&id).copied().unwrap_or(false);
-                                folder_header(ui, view, bridge, m, wss.len(), collapsed);
+                                let revealed = folder_hover_frame.as_deref() == Some(mid(m));
+                                folder_header(ui, view, bridge, m, wss.len(), collapsed, revealed);
                                 if !collapsed {
                                     let ws_len = wss.len();
                                     for (ws_index, ws) in wss.iter().enumerate() {
@@ -956,6 +963,7 @@ fn folder_header(
     machine: &MachineInfo,
     count: usize,
     collapsed: bool,
+    show_plus: bool,
 ) {
     let t = view.cx.tokens;
     let id = mid(machine).to_string();
@@ -963,7 +971,7 @@ fn folder_header(
         machine.status.as_deref(),
         Some("online") | Some("connecting")
     );
-    let show_plus = view.hovered_folder.as_deref() == Some(id.as_str());
+    let plus_clicked_out = std::rc::Rc::new(std::cell::RefCell::new(false));
     let (_, response) = ui
         .row()
         .w_fill()
@@ -993,23 +1001,64 @@ fn folder_header(
                     t.sidebar_foreground.alpha(0.9)
                 });
             ui.spacer();
+            // Canonical hides the count on group-hover
+            // (`group-hover/project-folder:invisible`) — invisible,
+            // not removed: transparent ink keeps the width so the
+            // chevron never shifts.
             if collapsed {
                 ui.text(count.to_string())
                     .text_size(12.0)
-                    .text_color(t.sidebar_muted_foreground);
+                    .text_color(if show_plus {
+                        t.sidebar_muted_foreground.alpha(0.0)
+                    } else {
+                        t.sidebar_muted_foreground
+                    });
             }
-            if show_plus {
-                icon(ui, IconName::Plus, 14.0, t.sidebar_muted_foreground);
-            }
+            // Hover-revealed "+" — canonical `absolute inset-y-0
+            // right-6` overlay button (`opacity-0` → group-hover),
+            // `New workspace on {label}`; zero-width slot + negative
+            // offset keeps it out of the row layout (chevron position
+            // unchanged), one-frame reveal lag like `tab_hover`.
+            ui.row().w(0.0).h(24.0).children(|ui| {
+                if show_plus {
+                    let (_, plus) = ui
+                        .row()
+                        .w(24.0)
+                        .h(24.0)
+                        .items_center()
+                        .justify_center()
+                        .rounded(4.0)
+                        .hover(|r| r.bg(t.sidebar_row_hover))
+                        .offset(-30.0, 0.0)
+                        .children_with_response(|ui| {
+                            icon(ui, IconName::Plus, 14.0, t.sidebar_muted_foreground);
+                        });
+                    if plus.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    ui.tooltip(&plus, format!("New workspace on {}", mlab(machine)));
+                    if plus.clicked() {
+                        new_workspace(bridge, &id);
+                        *view.pending_nav.borrow_mut() = Some("#/".to_string());
+                        *plus_clicked_out.borrow_mut() = true;
+                    }
+                }
+            });
             if collapsed || count > 0 {
                 icon(ui, IconName::ChevronDown, 12.0, t.sidebar_muted_foreground);
             }
         });
-    view.hovered_folder = response.hovered().then_some(id.clone());
+    // Only the hovered row writes — non-hovered rows must not clobber
+    // a later/earlier sibling's Some (multi-machine ordering); the
+    // per-frame reset in `body` clears stale state instead.
+    if response.hovered() {
+        view.hovered_folder = Some(id.clone());
+    }
     if response.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
     }
-    if response.clicked() {
+    let plus_clicked = plus_clicked_out.borrow().clone();
+    if response.clicked() && !plus_clicked {
         view.collapsed.insert(id.clone(), !collapsed);
     }
     // `ContextMenuTrigger` — right-click opens the folder context menu
@@ -1018,10 +1067,6 @@ fn folder_header(
     if response.secondary_clicked() {
         *view.folder_menu.borrow_mut() = Some((response.rect(), id.clone()));
     }
-    // "+" affordance hit target is folded into the row — canonical opens
-    // `newWorkspace` on that machine; approximated by row click on the
-    // plus region is not separable in this pass (recorded diff).
-    let _ = bridge;
 }
 
 /// Machine-folder `ContextMenu` — right-click on a `MachineFolderHeader`
