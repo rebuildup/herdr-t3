@@ -2798,18 +2798,44 @@ fn tab_strip(
                                 if is_renaming {
                                     // Canonical inline rename: the pill's
                                     // button content swaps for a `w-24`
-                                    // input; Enter commits `tab.rename`,
-                                    // Escape cancels (blur-commit is a
-                                    // recorded gap — CPUI has no blur
-                                    // hook on `ui.text_input` yet).
-                                    {
+                                    // autoFocus input; Enter commits
+                                    // `tab.rename`, blur commits too
+                                    // (`onBlur={() => onRenameCommit(t)}`),
+                                    // Escape cancels. Focus edges ride
+                                    // `ui.local` keyed slots — they drop
+                                    // with the input when the session
+                                    // ends, so no reset wiring is needed.
+                                    let rename_resp = {
                                         let mut value = bridge.tab_rename_draft.borrow_mut();
-                                        let el = ui.text_input(&mut value).w(96.0);
-                                        drop(el);
+                                        ui.text_input(&mut value).w(96.0).response()
+                                    };
+                                    // `autoFocus` — claim focus once per
+                                    // session, never wrestle it back.
+                                    let autofocused = ui.local(
+                                        ("rename-autofocus", tab_id.as_str()),
+                                        || false,
+                                    );
+                                    if !autofocused && !rename_resp.focused() {
+                                        ui.focus(&rename_resp);
                                     }
+                                    ui.local_mut(
+                                        ("rename-autofocus", tab_id.as_str()),
+                                        || false,
+                                        |v| *v = true,
+                                    );
+                                    let was_focused = ui.local(
+                                        ("rename-focus", tab_id.as_str()),
+                                        || false,
+                                    );
+                                    let blurred = was_focused && !rename_resp.focused();
+                                    ui.local_mut(
+                                        ("rename-focus", tab_id.as_str()),
+                                        || false,
+                                        |v| *v = rename_resp.focused(),
+                                    );
                                     let pressed = ui.input().keys.clone();
-                                    let commit = pressed.contains(&Key::Enter);
-                                    let cancel = pressed.contains(&Key::Escape);
+                                    let commit = pressed.contains(&Key::Enter) || blurred;
+                                    let cancel = pressed.contains(&Key::Escape) && !blurred;
                                     if commit || cancel {
                                         let new_label = bridge.tab_rename_draft.borrow().trim().to_string();
                                         if commit && !new_label.is_empty() {
