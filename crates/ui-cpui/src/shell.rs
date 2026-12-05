@@ -1005,6 +1005,9 @@ impl ShellView {
                 if r.clicked() {
                     *pending.borrow_mut() = true;
                 }
+                // Canonical `TooltipPopup side="bottom"` —
+                // engine-native tooltip (rest delay + warm re-show).
+                ui.tooltip(&r, "Toggle main sidebar (⌘B)");
             });
         }
         // Drain the SidebarControl toggle request into `toggle_sidebar`.
@@ -1510,9 +1513,9 @@ fn workspace_header(
                     // Columns2/Rows2 map to the closest layout
                     // glyphs: Compare (side-by-side columns) and
                     // SingleColumn (top/bottom split).
-                    for (direction, icon_name) in [
-                        ("right", IconName::Compare),
-                        ("down", IconName::SingleColumn),
+                    for (direction, icon_name, label) in [
+                        ("right", IconName::Compare, "Split right"),
+                        ("down", IconName::SingleColumn, "Split down"),
                     ] {
                         let enabled = view.focused_pane.is_some();
                         let pane_id = view
@@ -1520,7 +1523,7 @@ fn workspace_header(
                             .and_then(|p| p.pane_id.clone());
                         let m = machine.to_string();
                         let dir = direction.to_string();
-                        header_icon_button(ui, icon_name, enabled, move || {
+                        header_icon_button(ui, icon_name, enabled, label, move || {
                             if let Some(pid) = pane_id {
                                 let _ = bridge.rpc(
                                     &m,
@@ -1541,8 +1544,6 @@ fn workspace_header(
                 // `contextCardStore` open flag; `variant` flips
                 // ghost → secondary while open, `disabled` without a
                 // focused pane. Always rendered (not `sm:`-gated).
-                // Tooltip ("Context") unported like the sibling
-                // `HeaderIconButton`s.
                 {
                     let card_scope = format!("{machine}\n{ws_id}");
                     let card_open = context_cards.snapshot(&card_scope).open;
@@ -1566,6 +1567,7 @@ fn workspace_header(
                     if card_enabled && card_resp.clicked() {
                         context_cards.toggle(&card_scope);
                     }
+                    ui.tooltip(&card_resp, "Context");
                 }
 
                 // Overflow "⋯" trigger — canonical opens the pane-actions
@@ -2622,11 +2624,14 @@ fn header_button(
 
 /// `HeaderIconButton` — 28px ghost icon button (`size-7` equivalent);
 /// `enabled=false` renders the canonical `disabled:opacity-50`
-/// treatment with no hover/click.
+/// treatment with no hover/click. Canonical wraps every button in a
+/// bottom `Tooltip` carrying its label — the engine-native
+/// `ui.tooltip` (100ms rest delay, warm re-show) matches.
 fn header_icon_button(
     ui: &mut Ui<'_>,
     icon_name: IconName,
     enabled: bool,
+    label: &str,
     on_click: impl FnOnce(),
 ) {
     let theme = ui.theme();
@@ -2648,6 +2653,7 @@ fn header_icon_button(
     if enabled && response.clicked() {
         on_click();
     }
+    ui.tooltip(&response, label);
 }
 
 /// `TabStrip` — hairline-separated scroller of workspace tab pills:
@@ -3036,7 +3042,7 @@ fn tab_strip(
             if !workspace_id.is_empty() {
                 let ws = workspace_id.to_string();
                 let m = machine.to_string();
-                header_icon_button(ui, IconName::Plus, true, move || {
+                header_icon_button(ui, IconName::Plus, true, "New tab", move || {
                     let _ = bridge.rpc(
                         &m,
                         "tab.create",
@@ -4091,9 +4097,9 @@ fn right_panel(
                     // and disables at its edge (`TAB_SCROLL_EDGE_
                     // TOLERANCE = 1`).
                     if overflow {
-                        for (dir, enabled, glyph) in [
-                            (-1.0_f32, can_left, IconName::ChevronLeft),
-                            (1.0_f32, can_right, IconName::ChevronRight),
+                        for (dir, enabled, glyph, chev_label) in [
+                            (-1.0_f32, can_left, IconName::ChevronLeft, "Scroll tabs left"),
+                            (1.0_f32, can_right, IconName::ChevronRight, "Scroll tabs right"),
                         ] {
                             let (_, chev) = ui
                                 .row()
@@ -4130,6 +4136,7 @@ fn right_panel(
                                     );
                                 }
                             }
+                            ui.tooltip(&chev, chev_label);
                         }
                     }
                     // "+" add-surface — canonical `Menu`/`MenuPopup
@@ -4188,6 +4195,7 @@ fn right_panel(
                     if hide.clicked() {
                         panel.store.set_panel_open(scope, false);
                     }
+                    ui.tooltip(&hide, "Hide panel");
                 });
             ui.column().w_fill().h(1.0).bg(theme.border.alpha(0.6));
 
