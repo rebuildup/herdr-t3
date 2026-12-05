@@ -431,13 +431,14 @@ pub fn workspace_context_card(
         (t.surface, t.border)
     };
     let card = |ui: &mut Ui<'_>| {
-        ui.column()
+        let (_, card_resp) = ui
+            .column()
             .w(CONTEXT_CARD_WIDTH)
             .max_h(available_height.max(160.0))
             .bg(card_bg.0)
             .rounded(16.0)
             .border(1.0, card_bg.1)
-            .children(|ui| {
+            .children_with_response(|ui| {
                 ui.scroll().w_fill().children(|ui| {
                     ui.column().w_fill().children(|ui| {
                         card_body(
@@ -460,6 +461,13 @@ pub fn workspace_context_card(
                     });
                 });
             });
+        // `onCardContextMenu` — right-clicking the card opens the same
+        // items menu at the pointer.
+        if card_resp.secondary_clicked() {
+            if let Some((px, py)) = ui.pointer() {
+                menu_request.set(Some((px, py)));
+            }
+        }
     };
 
     match placement {
