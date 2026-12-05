@@ -67,6 +67,15 @@ use crate::conversations::{
     ConversationsUnavailableReason, SessionHistory, CONVERSATIONS_PLUGIN_ID,
     HISTORY_PAGE_LIMIT, SEARCH_PAGE_LIMIT,
 };
+use crate::secrets::{
+    capability_ok as secrets_capability_ok, classify_secrets_error,
+    error_text as secrets_error_text, secrets_capability_from_doc, secrets_inject_args,
+    secrets_inject_from_doc, secrets_resolve_args, secrets_resolve_from_doc, secrets_run_args,
+    supports as secrets_supports, SecretsCapability, SecretsCapabilityCache, SecretsError,
+    SecretsInjectOptions,
+    SecretsInjectResult, SecretsMachineStatus, SecretsReachability, SecretsResolveReport,
+    SecretsStore, SecretsUnavailableReason, SECRETS_PLUGIN_ID,
+};
 use crate::usage::{
     aggregation_args, capability_from_doc as usage_capability_from_doc,
     capability_ok as usage_capability_ok, classify_usage_error, describe_usage_error,
@@ -221,6 +230,34 @@ enum PendingCall {
     },
     /// `index` mutation (`Index now`) — 120 s bridge-max timeout.
     ConversationsIndex { machine: String },
+    /// `plugin_list` step of the secrets refresh chain.
+    SecretsPluginList { machine: String },
+    /// `capability` step — terminal read of the secrets refresh
+    /// chain (the capability document IS the eager read).
+    SecretsCapability { machine: String },
+    /// `capability --probe` — `ProviderSection`'s on-demand
+    /// reachability probe.
+    SecretsProbe { machine: String },
+    /// `resolve --binding ...` — `ResolveSection`'s metadata-only
+    /// preview; `names` are the selected binding names at dispatch.
+    SecretsResolve {
+        machine: String,
+        names: Vec<String>,
+    },
+    /// `run --binding ... -- <cmd>` — confirm-gated mutation; the
+    /// 120 s bridge timeout rides the call like the TS `timeoutMs`.
+    SecretsRun {
+        machine: String,
+        names: Vec<String>,
+        command: String,
+        args: Vec<String>,
+    },
+    /// `inject --binding ... --surface ...` — confirm-gated mutation.
+    SecretsInject {
+        machine: String,
+        names: Vec<String>,
+        options: SecretsInjectOptions,
+    },
 }
 
 /// `usePaneDiagnostics` slot for one `agent-details:{pane}` surface
@@ -313,6 +350,100 @@ impl WorktreesUiState {
     /// `loading` — `requestKey !== null && current === null`.
     fn loading(&self) -> bool {
         self.request_key.is_some() && self.current().is_none()
+    }
+}
+
+/// `PendingMutation` — the secrets confirm dialog's payload
+/// (`SecretsSurface.tsx`): inject carries the built options, run
+/// carries the trimmed command + raw args string (split on
+/// whitespace at confirm like the TS `cmdArgs`).
+#[derive(Debug, Clone)]
+pub enum SecretsPending {
+    Inject { options: SecretsInjectOptions },
+    Run { command: String, args: String },
+}
+
+/// Surface-local UI state for the `secrets` surface — every
+/// component `useState` slot the canonical `SecretsSurface` /
+/// `ProviderSection` / `ResolveSection` / `MutationsSection` own,
+/// kept per machine like `ConversationsDialog`. The six text inputs
+/// are NOT here: they live in `MountCx.named_inputs` as real
+/// `ui.text_input` buffers; `ensure_secrets` mirrors them back each
+/// frame (the `conversations` search-input pattern).
+#[derive(Debug)]
+pub struct SecretsDialog {
+    /// `selected` — the binding-name set the cards toggle; the
+    /// surface resolves `selectedBindings` in capability order.
+    pub selected: std::collections::BTreeSet<String>,
+    /// `SecretsSurface.refreshing` — the manual Refresh button's
+    /// in-flight flag (distinct from the store's inflight dedup).
+    pub refreshing: bool,
+    /// `ProviderSection` slots.
+    pub probing: bool,
+    pub probe: Option<SecretsReachability>,
+    pub probe_error: Option<String>,
+    /// `ResolveSection` slots.
+    pub resolve_report: Option<SecretsResolveReport>,
+    pub resolve_loading: bool,
+    pub resolve_error: Option<String>,
+    /// `MutationsSection` slots.
+    pub pending: Option<SecretsPending>,
+    pub busy: bool,
+    pub notice: Option<String>,
+    pub error: Option<String>,
+    pub inject_result: Option<SecretsInjectResult>,
+    /// Form fields — select-driven values stay at their canonical
+    /// defaults (`workspace`/`right`) because the fixture's closed
+    /// `Select` emits no change events (recorded diff).
+    pub inject_surface: String,
+    pub inject_workspace: String,
+    pub inject_target_pane: String,
+    pub inject_direction: String,
+    pub inject_cwd: String,
+    pub inject_label: String,
+    pub run_command: String,
+    pub run_args: String,
+}
+
+impl SecretsDialog {
+    pub fn new(_machine: &str) -> Self {
+        Self {
+            selected: std::collections::BTreeSet::new(),
+            refreshing: false,
+            probing: false,
+            probe: None,
+            probe_error: None,
+            resolve_report: None,
+            resolve_loading: false,
+            resolve_error: None,
+            pending: None,
+            busy: false,
+            notice: None,
+            error: None,
+            inject_result: None,
+            inject_surface: "workspace".to_string(),
+            inject_workspace: String::new(),
+            inject_target_pane: String::new(),
+            inject_direction: "right".to_string(),
+            inject_cwd: String::new(),
+            inject_label: String::new(),
+            run_command: String::new(),
+            run_args: String::new(),
+        }
+    }
+
+    /// `selectedBindings`/`selectedNames` — capability-order filter
+    /// of the selection, exactly like the TS `useMemo` chain.
+    fn selected_names(&self, capability: Option<&SecretsCapability>) -> Vec<String> {
+        capability
+            .map(|cap| {
+                cap.bindings
+                    .iter()
+                    .filter(|b| self.selected.contains(&b.name))
+                    .map(|b| b.name.clone())
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 }
 
@@ -490,6 +621,29 @@ pub struct SurfaceDataHost {
     conversations_status: HashMap<String, String>,
     /// `pushNotice` queue — `Index now` outcomes.
     conversations_notices: Vec<AutomationsNotice>,
+    /// Secrets store (`secrets.ts` port) — plugin discovery →
+    /// `capability` per machine; the capability document IS the read.
+    secrets: SecretsStore,
+    /// `secretsCapability`'s 30 s/10 s TTL cache — the probe path is
+    /// unused by the surface today (the refresh chain reads
+    /// capability inline) but the port keeps parity for future
+    /// consumers.
+    #[allow(dead_code)]
+    secrets_capability_cache: SecretsCapabilityCache,
+    /// Open `SecretsSurface` dialogs per machine — selection,
+    /// provider probe, resolve report, mutation form + pending
+    /// confirm (`SecretsDialog` port of the four section
+    /// components' `useState` slots).
+    secrets_dialogs: HashMap<String, SecretsDialog>,
+    /// Last seen `MachineInfo.status` per machine for the secrets
+    /// lifecycle wiring (`initSecrets` online-transition arm).
+    secrets_status: HashMap<String, String>,
+    /// `initSecrets`' `scheduleRefresh` debounce — last delivered
+    /// `snapshot_seq` and the 800 ms quiet deadline after which every
+    /// known machine revalidates (the TS `onSnapshot` timer port).
+    secrets_last_snapshot_seq: u64,
+    secrets_quiet_deadline: Option<u64>,
+    secrets_quiet_fired: bool,
 }
 
 /// One queued `pushNotice` — `(kind, title, body)`; the shell maps
@@ -829,6 +983,33 @@ impl SurfaceDataHost {
             }
             PendingCall::ConversationsIndex { machine } => {
                 self.conversations_index_result(&machine, frame, bridge, self.frame_now_ms);
+            }
+            PendingCall::SecretsPluginList { machine } => {
+                self.secrets_plugin_list_result(&machine, frame, bridge);
+            }
+            PendingCall::SecretsCapability { machine } => {
+                self.secrets_capability_result(&machine, frame);
+            }
+            PendingCall::SecretsProbe { machine } => {
+                self.secrets_probe_result(&machine, frame);
+            }
+            PendingCall::SecretsResolve { machine, names } => {
+                self.secrets_resolve_result(&machine, &names, frame);
+            }
+            PendingCall::SecretsRun {
+                machine,
+                names,
+                command,
+                args,
+            } => {
+                self.secrets_mutation_result(&machine, "run", &names, &command, &args, frame);
+            }
+            PendingCall::SecretsInject {
+                machine,
+                names,
+                options,
+            } => {
+                self.secrets_inject_result(&machine, &names, &options, frame);
             }
         }
     }
@@ -5339,6 +5520,733 @@ impl SurfaceDataHost {
             "dialog": dialog,
         })
     }
+
+    /* ------------------------------ secrets (#939) --------------------- */
+
+    /// `SecretsSurface` mount path — dialog creation, the six
+    /// text-input readbacks (`stateKey`-named slots), and the
+    /// `status.kind === "loading"` refresh effect. There is no
+    /// surface-capability probe: the refresh chain's inline
+    /// `capability` read already produces the document every section
+    /// gates on.
+    pub fn ensure_secrets(
+        &mut self,
+        bridge: &BridgeHost,
+        machine: &str,
+        named_inputs: &HashMap<String, Rc<RefCell<String>>>,
+    ) {
+        self.secrets_dialogs
+            .entry(machine.to_string())
+            .or_insert_with(|| SecretsDialog::new(machine));
+        // `onChange` readback — typed text lands in the dialog's form
+        // fields; unmounted inputs (select-gated rows) keep their last
+        // value like the canonical `useState` slots do.
+        for (field, key) in [
+            ("inject_workspace", format!("secrets:{machine}:inject-workspace")),
+            ("inject_target_pane", format!("secrets:{machine}:inject-pane")),
+            ("inject_cwd", format!("secrets:{machine}:inject-cwd")),
+            ("inject_label", format!("secrets:{machine}:inject-label")),
+            ("run_command", format!("secrets:{machine}:run-command")),
+            ("run_args", format!("secrets:{machine}:run-args")),
+        ] {
+            let Some(slot) = named_inputs.get(&key) else { continue };
+            let value = slot.borrow().clone();
+            if let Some(d) = self.secrets_dialogs.get_mut(machine) {
+                let target = match field {
+                    "inject_workspace" => &mut d.inject_workspace,
+                    "inject_target_pane" => &mut d.inject_target_pane,
+                    "inject_cwd" => &mut d.inject_cwd,
+                    "inject_label" => &mut d.inject_label,
+                    "run_command" => &mut d.run_command,
+                    _ => &mut d.run_args,
+                };
+                if *target != value {
+                    *target = value;
+                }
+            }
+        }
+        // `useEffect` — `state.status.kind === "loading"` →
+        // `refreshSecrets(machine)`; the store's inflight dedup makes
+        // the per-frame call a no-op while a chain runs.
+        let loading = matches!(
+            self.secrets.state(machine).map(|s| &s.status),
+            None | Some(SecretsMachineStatus::Loading)
+        );
+        if loading {
+            self.start_secrets_refresh(bridge, machine);
+        }
+    }
+
+    /// `refreshSecrets` step 0 — inflight dedup + the "reset to
+    /// loading (capability cleared) unless already ready" transition
+    /// (inside `begin_refresh`), then `plugin_list`.
+    fn start_secrets_refresh(&mut self, bridge: &BridgeHost, machine: &str) {
+        if !self.secrets.begin_refresh(machine) {
+            return;
+        }
+        let id = self.call_id("sec-list");
+        self.pending.insert(
+            id.clone(),
+            PendingCall::SecretsPluginList {
+                machine: machine.to_string(),
+            },
+        );
+        let _ = bridge.send_client_frame(json!({
+            "type": "plugin_list",
+            "id": id,
+            "machine": machine,
+        }));
+    }
+
+    /// `initSecrets` lifecycle — `onMachineStatus` online → refresh,
+    /// offline|disabled → `states.delete`; `onMachines` first-sight →
+    /// refresh + prune; plus `scheduleRefresh`'s 800 ms post-snapshot
+    /// debounce revalidating every known machine.
+    pub fn secrets_sync_machines(&mut self, bridge: &BridgeHost, now_ms: u64) {
+        let mut keep = HashSet::new();
+        let mut refresh = Vec::new();
+        for m in &bridge.machines {
+            let Some(id) = m.id.clone() else { continue };
+            let status = m.status.clone().unwrap_or_default();
+            if matches!(status.as_str(), "offline" | "disabled") {
+                // `states.delete(machine.id)`.
+                self.secrets.remove_machine(&id);
+                self.secrets_status.insert(id, status);
+                continue;
+            }
+            keep.insert(id.clone());
+            let prev = self.secrets_status.insert(id.clone(), status.clone());
+            // `onMachines` first sight (`!states.has`) OR
+            // `onMachineStatus` online transition.
+            let first_sight = self.secrets.state(&id).is_none();
+            if first_sight
+                || ((prev.is_none() || prev.as_deref() != Some(status.as_str()))
+                    && status == "online")
+            {
+                refresh.push(id);
+            }
+        }
+        self.secrets.prune(&keep);
+        self.secrets_status.retain(|m, _| keep.contains(m));
+        self.secrets_dialogs.retain(|m, _| keep.contains(m));
+        for machine in refresh {
+            self.start_secrets_refresh(bridge, &machine);
+        }
+        // `scheduleRefresh` — every delivered snapshot resets the
+        // 800 ms timer; on quiet every machine that has ever resolved
+        // revalidates (`states.keys()`).
+        let seq = bridge.snapshot_seq();
+        if seq != self.secrets_last_snapshot_seq {
+            self.secrets_last_snapshot_seq = seq;
+            self.secrets_quiet_deadline = Some(now_ms.saturating_add(800));
+            self.secrets_quiet_fired = false;
+        }
+        if !self.secrets_quiet_fired
+            && self.secrets_quiet_deadline.is_some_and(|d| now_ms >= d)
+        {
+            self.secrets_quiet_fired = true;
+            let machines: Vec<String> = self.secrets_status.keys().cloned().collect();
+            for machine in machines {
+                self.start_secrets_refresh(bridge, &machine);
+            }
+        }
+    }
+
+    /// Surface click routing — header Refresh, the provider probe,
+    /// resolve preview, binding-card toggles, the inject/run request
+    /// buttons, and the confirm dialog's Cancel/confirm. Event shapes:
+    /// `click:{aria-label}` for the icon buttons,
+    /// `click:binding-toggle:{name}` for the selection cards (the
+    /// fixture's hand-rendered `<button aria-pressed>` analogue).
+    pub fn secrets_action(&mut self, bridge: &BridgeHost, machine: &str, event: &str) {
+        match event {
+            "click:Refresh secrets" => {
+                if let Some(d) = self.secrets_dialogs.get_mut(machine) {
+                    d.refreshing = true;
+                }
+                self.start_secrets_refresh(bridge, machine);
+            }
+            "click:Probe reachability" | "click:Probing…" => {
+                self.secrets_probe(bridge, machine);
+            }
+            "click:Preview resolve" | "click:Resolving…" => {
+                self.secrets_run_resolve(bridge, machine);
+            }
+            "click:Inject…" => {
+                self.secrets_request_inject(machine);
+            }
+            "click:Run…" => {
+                self.secrets_request_run(machine);
+            }
+            "click:Cancel" => {
+                if let Some(d) = self.secrets_dialogs.get_mut(machine) {
+                    if !d.busy {
+                        d.pending = None;
+                    }
+                }
+            }
+            "click:Inject" | "click:Run" => {
+                self.secrets_confirm_pending(bridge, machine);
+            }
+            _ => {
+                if let Some(rest) = event.strip_prefix("click:secrets-cycle:") {
+                    // Cycling-select stand-in (recorded diff — the Web
+                    // leg opens a dropdown; here activation advances
+                    // to the next option).
+                    if let Some((field, value)) = rest.split_once(':') {
+                        if let Some(d) = self.secrets_dialogs.get_mut(machine) {
+                            match field {
+                                "inject-surface"
+                                    if ["workspace", "tab", "pane"].contains(&value) =>
+                                {
+                                    d.inject_surface = value.to_string();
+                                }
+                                "inject-direction" if ["right", "down"].contains(&value) => {
+                                    d.inject_direction = value.to_string();
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                } else if let Some(name) = event.strip_prefix("click:binding-toggle:") {
+                    if let Some(d) = self.secrets_dialogs.get_mut(machine) {
+                        if !d.selected.remove(name) {
+                            d.selected.insert(name.to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// `runProbe` — `capability --probe`; the reachability document's
+    /// `provider.reachability` lands in `probe` (null falls back to
+    /// the capability document's last report in the view).
+    fn secrets_probe(&mut self, bridge: &BridgeHost, machine: &str) {
+        let Some(d) = self.secrets_dialogs.get_mut(machine) else {
+            return;
+        };
+        if d.probing {
+            return;
+        }
+        d.probing = true;
+        d.probe_error = None;
+        let id = self.call_id("sec-probe");
+        self.pending.insert(
+            id.clone(),
+            PendingCall::SecretsProbe {
+                machine: machine.to_string(),
+            },
+        );
+        let _ = bridge.plugin_call(
+            machine,
+            SECRETS_PLUGIN_ID,
+            "capability",
+            vec!["--probe".to_string()],
+            None,
+            None,
+            &id,
+        );
+    }
+
+    /// `runResolve` — guards on empty selection / in-flight /
+    /// `secretsSupports(cap, "resolve")`, then `resolve --binding ...`.
+    fn secrets_run_resolve(&mut self, bridge: &BridgeHost, machine: &str) {
+        let capability = self
+            .secrets
+            .state(machine)
+            .and_then(|s| s.capability.clone());
+        let names = self
+            .secrets_dialogs
+            .get(machine)
+            .map(|d| d.selected_names(capability.as_ref()))
+            .unwrap_or_default();
+        let loading = self
+            .secrets_dialogs
+            .get(machine)
+            .map(|d| d.resolve_loading)
+            .unwrap_or(false);
+        if names.is_empty()
+            || loading
+            || !secrets_supports(capability.as_ref(), "resolve")
+        {
+            return;
+        }
+        if let Some(d) = self.secrets_dialogs.get_mut(machine) {
+            d.resolve_loading = true;
+            d.resolve_error = None;
+        }
+        let id = self.call_id("sec-resolve");
+        self.pending.insert(
+            id.clone(),
+            PendingCall::SecretsResolve {
+                machine: machine.to_string(),
+                names: names.clone(),
+            },
+        );
+        let _ = bridge.plugin_call(
+            machine,
+            SECRETS_PLUGIN_ID,
+            "resolve",
+            secrets_resolve_args(&names),
+            None,
+            None,
+            &id,
+        );
+    }
+
+    /// `onRequestInject` — builds `SecretsInjectOptions` from the form
+    /// fields verbatim (trimmed non-empty strings only; `direction`
+    /// rides only for `pane` surfaces).
+    fn secrets_request_inject(&mut self, machine: &str) {
+        let Some(d) = self.secrets_dialogs.get_mut(machine) else {
+            return;
+        };
+        let trimmed = |s: &str| {
+            let t = s.trim();
+            (!t.is_empty()).then(|| t.to_string())
+        };
+        let options = SecretsInjectOptions {
+            surface: d.inject_surface.clone(),
+            workspace_id: trimmed(&d.inject_workspace),
+            target_pane_id: trimmed(&d.inject_target_pane),
+            direction: (d.inject_surface == "pane")
+                .then(|| d.inject_direction.clone()),
+            cwd: trimmed(&d.inject_cwd),
+            label: trimmed(&d.inject_label),
+            focus: false,
+            ratio: None,
+        };
+        d.pending = Some(SecretsPending::Inject { options });
+    }
+
+    /// `onRequestRun` — `runCommand.trim()` + the raw args string.
+    fn secrets_request_run(&mut self, machine: &str) {
+        let Some(d) = self.secrets_dialogs.get_mut(machine) else {
+            return;
+        };
+        let command = d.run_command.trim().to_string();
+        if command.is_empty() {
+            return;
+        }
+        let args = d.run_args.clone();
+        d.pending = Some(SecretsPending::Run { command, args });
+    }
+
+    /// `confirmPending` — `busy`/empty-selection guards, then the
+    /// pending kind maps to its `plugin_call` (`inject` verbatim
+    /// options; `run` splits args on whitespace and rides the 120 s
+    /// bridge timeout). `busy` latches until the result's `finally`.
+    fn secrets_confirm_pending(&mut self, bridge: &BridgeHost, machine: &str) {
+        let (pending, names) = {
+            let Some(d) = self.secrets_dialogs.get_mut(machine) else {
+                return;
+            };
+            if d.busy || d.pending.is_none() {
+                return;
+            }
+            let capability = self
+                .secrets
+                .state(machine)
+                .and_then(|s| s.capability.clone());
+            let names = d.selected_names(capability.as_ref());
+            if names.is_empty() {
+                return;
+            }
+            d.busy = true;
+            d.error = None;
+            d.notice = None;
+            (d.pending.clone().unwrap(), names)
+        };
+        match pending {
+            SecretsPending::Inject { options } => {
+                let id = self.call_id("sec-inject");
+                self.pending.insert(
+                    id.clone(),
+                    PendingCall::SecretsInject {
+                        machine: machine.to_string(),
+                        names: names.clone(),
+                        options: options.clone(),
+                    },
+                );
+                let _ = bridge.plugin_call(
+                    machine,
+                    SECRETS_PLUGIN_ID,
+                    "inject",
+                    secrets_inject_args(&names, &options),
+                    None,
+                    None,
+                    &id,
+                );
+            }
+            SecretsPending::Run { command, args } => {
+                // `pending.args.trim() === "" ? [] : split(/\s+/)`.
+                let trimmed = args.trim();
+                let cmd_args: Vec<String> = if trimmed.is_empty() {
+                    Vec::new()
+                } else {
+                    trimmed.split_whitespace().map(str::to_string).collect()
+                };
+                let id = self.call_id("sec-run");
+                self.pending.insert(
+                    id.clone(),
+                    PendingCall::SecretsRun {
+                        machine: machine.to_string(),
+                        names: names.clone(),
+                        command: command.clone(),
+                        args: cmd_args.clone(),
+                    },
+                );
+                let _ = bridge.plugin_call(
+                    machine,
+                    SECRETS_PLUGIN_ID,
+                    "run",
+                    secrets_run_args(&names, &command, &cmd_args),
+                    None,
+                    Some(120_000),
+                    &id,
+                );
+            }
+        }
+    }
+
+    /// Refresh settle — the TS `.finally` releases the store inflight
+    /// slot and the surface `refreshing` flag together.
+    fn secrets_settle(&mut self, machine: &str) {
+        self.secrets.end_refresh(machine);
+        if let Some(d) = self.secrets_dialogs.get_mut(machine) {
+            d.refreshing = false;
+        }
+    }
+
+    /// `refreshSecrets` step 1 — `plugin_list`; gate chain mirrors
+    /// the TS: not_installed → disabled → skew → capability.
+    fn secrets_plugin_list_result(
+        &mut self,
+        machine: &str,
+        frame: &RpcResultFrame,
+        bridge: &BridgeHost,
+    ) {
+        if !frame.ok {
+            let (code, detail, kind, hint) = secrets_error_parts(frame);
+            self.secrets.apply_refresh_failed(machine, &code, &detail, kind.as_deref(), hint.as_deref());
+            self.secrets_settle(machine);
+            return;
+        }
+        let entries = plugin_entries_from_doc(frame.result.as_ref());
+        let entry = entries.iter().find(|e| e.plugin_id == SECRETS_PLUGIN_ID);
+        match entry {
+            None => {
+                self.secrets.apply_unavailable(
+                    machine,
+                    SecretsUnavailableReason::NotInstalled,
+                    None,
+                );
+                self.secrets_settle(machine);
+            }
+            Some(e) if !e.enabled => {
+                self.secrets.apply_unavailable(
+                    machine,
+                    SecretsUnavailableReason::Disabled,
+                    Some(e.plugin_id.clone()),
+                );
+                self.secrets_settle(machine);
+            }
+            Some(e) => {
+                let host_version = bridge
+                    .machines
+                    .iter()
+                    .find(|m| m.id.as_deref() == Some(machine))
+                    .and_then(|m| m.version.clone());
+                if let Some(detail) =
+                    plugin_herdr_skew(e.min_herdr_version.as_deref(), host_version.as_deref())
+                {
+                    self.secrets.apply_unavailable(
+                        machine,
+                        SecretsUnavailableReason::Incompatible,
+                        Some(detail),
+                    );
+                    self.secrets_settle(machine);
+                    return;
+                }
+                let id = self.call_id("sec-cap");
+                self.pending.insert(
+                    id.clone(),
+                    PendingCall::SecretsCapability {
+                        machine: machine.to_string(),
+                    },
+                );
+                let _ = bridge.plugin_call(
+                    machine,
+                    SECRETS_PLUGIN_ID,
+                    "capability",
+                    Vec::new(),
+                    None,
+                    None,
+                    &id,
+                );
+            }
+        }
+    }
+
+    /// `refreshSecrets` step 2 — `capabilityOk` gate → `incompatible`
+    /// (contract detail verbatim), pass → `apply_ready` with the
+    /// parsed document (`parsed ?? previous` inside the store).
+    fn secrets_capability_result(&mut self, machine: &str, frame: &RpcResultFrame) {
+        if !frame.ok {
+            let (code, detail, kind, hint) = secrets_error_parts(frame);
+            self.secrets.apply_refresh_failed(machine, &code, &detail, kind.as_deref(), hint.as_deref());
+            self.secrets_settle(machine);
+            return;
+        }
+        let doc = frame.result.clone().unwrap_or(Value::Null);
+        match secrets_capability_ok(&doc) {
+            None => {
+                let detail = doc
+                    .get("contract")
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
+                self.secrets.apply_unavailable(
+                    machine,
+                    SecretsUnavailableReason::Incompatible,
+                    detail,
+                );
+                self.secrets_settle(machine);
+            }
+            Some((contract, version)) => {
+                let parsed = secrets_capability_from_doc(&doc);
+                self.secrets.apply_ready(machine, contract, version, parsed);
+                self.secrets_settle(machine);
+            }
+        }
+    }
+
+    /// `fetchSecretsProbe` settle — `cap.provider?.reachability ??
+    /// null` into `probe`; transport/boundary/unparseable failures
+    /// land in `probeError` as the component's `errorText`.
+    fn secrets_probe_result(&mut self, machine: &str, frame: &RpcResultFrame) {
+        let Some(d) = self.secrets_dialogs.get_mut(machine) else {
+            return;
+        };
+        d.probing = false;
+        if frame.ok {
+            match frame
+                .result
+                .as_ref()
+                .and_then(|doc| secrets_capability_from_doc(doc))
+            {
+                Some(cap) => {
+                    d.probe = cap.provider.and_then(|p| p.reachability);
+                    d.probe_error = None;
+                }
+                None => {
+                    d.probe = None;
+                    d.probe_error = Some(secrets_bad_output_text("capability --probe"));
+                }
+            }
+        } else {
+            d.probe = None;
+            d.probe_error = Some(secrets_frame_error_text(frame));
+        }
+    }
+
+    /// `fetchSecretsResolve` settle — a parsed report lands even with
+    /// `ok:false` (per-binding statuses ARE the answer); a foreign/
+    /// malformed document is `plugin_bad_output`, a boundary failure
+    /// the classified `errorText`. Both clear `report` like the TS
+    /// `.catch` arm.
+    fn secrets_resolve_result(
+        &mut self,
+        machine: &str,
+        _names: &[String],
+        frame: &RpcResultFrame,
+    ) {
+        let Some(d) = self.secrets_dialogs.get_mut(machine) else {
+            return;
+        };
+        d.resolve_loading = false;
+        if frame.ok {
+            match frame
+                .result
+                .as_ref()
+                .and_then(|doc| secrets_resolve_from_doc(doc))
+            {
+                Some(report) => {
+                    d.resolve_report = Some(report);
+                    d.resolve_error = None;
+                }
+                None => {
+                    d.resolve_report = None;
+                    d.resolve_error = Some(secrets_bad_output_text("resolve"));
+                }
+            }
+        } else {
+            d.resolve_report = None;
+            d.resolve_error = Some(secrets_frame_error_text(frame));
+        }
+    }
+
+    /// `runSecretsCommand` settle — `done()` clears `busy`+`pending`
+    /// either way; a silent successful child still lands here only
+    /// via a bridge-level error (never fabricated success), while an
+    /// `ok` frame reports the honest "output not streamed" notice.
+    fn secrets_mutation_result(
+        &mut self,
+        machine: &str,
+        _command: &str,
+        _names: &[String],
+        _run_command: &str,
+        _args: &[String],
+        frame: &RpcResultFrame,
+    ) {
+        let Some(d) = self.secrets_dialogs.get_mut(machine) else {
+            return;
+        };
+        d.busy = false;
+        d.pending = None;
+        if frame.ok {
+            d.notice = Some(
+                "run completed (child output is not streamed through this surface)"
+                    .to_string(),
+            );
+            d.error = None;
+        } else {
+            d.error = Some(secrets_frame_error_text(frame));
+        }
+    }
+
+    /// `injectSecretsEnv` settle — ids + env NAMES only; the notice
+    /// is `surface created — env: {names | "(none)"}`.
+    fn secrets_inject_result(
+        &mut self,
+        machine: &str,
+        _names: &[String],
+        _options: &SecretsInjectOptions,
+        frame: &RpcResultFrame,
+    ) {
+        let Some(d) = self.secrets_dialogs.get_mut(machine) else {
+            return;
+        };
+        d.busy = false;
+        d.pending = None;
+        if frame.ok {
+            match frame
+                .result
+                .as_ref()
+                .and_then(|doc| secrets_inject_from_doc(doc))
+            {
+                Some(result) => {
+                    let env = if result.env_names.is_empty() {
+                        "(none)".to_string()
+                    } else {
+                        result.env_names.join(", ")
+                    };
+                    d.notice = Some(format!("surface created — env: {env}"));
+                    d.inject_result = Some(result);
+                    d.error = None;
+                }
+                None => {
+                    d.error = Some(secrets_bad_output_text("inject"));
+                }
+            }
+        } else {
+            d.error = Some(secrets_frame_error_text(frame));
+        }
+    }
+
+    /// `SecretsSurfaceFixture` props — live store state + dialog
+    /// slots serialized into the component's camelCase `FixtureProps`
+    /// shape (`status`/`capabilityError`/`cap`/`refreshing`/`selected`/
+    /// `provider`/`resolve`/`mutations`).
+    pub fn secrets_props(&self, machine: &str) -> Value {
+        let state = self.secrets.state(machine);
+        let status = match state.map(|s| &s.status) {
+            None | Some(SecretsMachineStatus::Loading) => json!({ "kind": "loading" }),
+            Some(SecretsMachineStatus::Ready { contract, version }) => json!({
+                "kind": "ready",
+                "contract": contract,
+                "version": version,
+            }),
+            Some(SecretsMachineStatus::Unavailable { reason, detail }) => json!({
+                "kind": "unavailable",
+                "reason": reason.as_str(),
+                "detail": detail,
+            }),
+        };
+        let capability = state.and_then(|s| s.capability.as_ref());
+        let cap = capability.map(secrets_capability_json);
+        let empty_dialog = SecretsDialog::new(machine);
+        let d = self.secrets_dialogs.get(machine).unwrap_or(&empty_dialog);
+        json!({
+            "machine": machine,
+            "status": status,
+            "capabilityError": state.and_then(|s| s.capability_error.as_deref()),
+            "cap": cap,
+            "refreshing": d.refreshing,
+            "selected": d.selected.iter().cloned().collect::<Vec<_>>(),
+            "provider": {
+                "probing": d.probing,
+                "probe": d.probe.as_ref().map(|r| json!({
+                    "status": r.status,
+                    "detail": r.detail,
+                })),
+                "error": d.probe_error,
+            },
+            "resolve": {
+                "report": d.resolve_report.as_ref().map(|r| json!({
+                    "ok": r.ok,
+                    "bindings": r.bindings.iter().map(|b| json!({
+                        "name": b.name,
+                        "env": b.env,
+                        "ref": b.refr,
+                        "status": b.status,
+                        "detail": b.detail,
+                    })).collect::<Vec<_>>(),
+                    "generatedAt": r.generated_at,
+                })),
+                "loading": d.resolve_loading,
+                "error": d.resolve_error,
+            },
+            "mutations": {
+                "injectSurface": d.inject_surface,
+                "injectWorkspace": d.inject_workspace,
+                "injectTargetPane": d.inject_target_pane,
+                "injectDirection": d.inject_direction,
+                "injectCwd": d.inject_cwd,
+                "injectLabel": d.inject_label,
+                "runCommand": d.run_command,
+                "runArgs": d.run_args,
+                "pending": d.pending.as_ref().map(|p| match p {
+                    SecretsPending::Inject { options } => json!({
+                        "kind": "inject",
+                        "options": {
+                            "surface": options.surface,
+                            "workspaceId": options.workspace_id,
+                            "targetPaneId": options.target_pane_id,
+                            "direction": options.direction,
+                            "cwd": options.cwd,
+                            "label": options.label,
+                        },
+                    }),
+                    SecretsPending::Run { command, args } => json!({
+                        "kind": "run",
+                        "command": command,
+                        "args": args,
+                    }),
+                }),
+                "busy": d.busy,
+                "notice": d.notice,
+                "error": d.error,
+                "injectResult": d.inject_result.as_ref().map(|r| json!({
+                    "surface": r.surface,
+                    "paneId": r.pane_id,
+                    "tabId": r.tab_id,
+                    "workspaceId": r.workspace_id,
+                    "envNames": r.env_names,
+                })),
+            },
+        })
+    }
 }
 
 /* --------------------------- free helpers ---------------------------- */
@@ -6040,6 +6948,95 @@ fn conversations_search_props_json(search: &crate::conversations::ConversationsS
         "hasMore": last.map(|p| p.has_more).unwrap_or(false),
         "nextCursor": last.and_then(|p| p.next_cursor.clone()),
         "restartedSessions": last.map(|p| p.restarted_sessions.clone()).unwrap_or_default(),
+    })
+}
+
+/* --------------------- secrets helpers + serializers ------------------ */
+
+/// `(code, detail, kind, hint)` from an rpc_result error payload —
+/// `kind`/`hint` ride `error.fields` like the TS `ApiError.fields`
+/// extras (`secretsErrorKind`/`secretsErrorHint`).
+fn secrets_error_parts(frame: &RpcResultFrame) -> (String, String, Option<String>, Option<String>) {
+    let code = frame.error_code().unwrap_or("plugin_error").to_string();
+    let detail = frame.error_message().unwrap_or(code.as_str()).to_string();
+    let fields = frame.error.as_ref().and_then(|e| e.get("fields"));
+    let pick = |key: &str| {
+        fields
+            .and_then(|f| f.get(key))
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    };
+    (code, detail, pick("kind"), pick("hint"))
+}
+
+/// The component's `errorText(error)` — classified reason + detail +
+/// `[kind]` + `(hint)` verbatim (`secrets.rs::error_text`).
+fn secrets_frame_error_text(frame: &RpcResultFrame) -> String {
+    let (code, detail, kind, hint) = secrets_error_parts(frame);
+    secrets_error_text(&classify_secrets_error(
+        &code,
+        &detail,
+        kind.as_deref(),
+        hint.as_deref(),
+    ))
+}
+
+/// `badOutput(what)` rendered through the same `errorText` — a
+/// `plugin_bad_output`-coded `SecretsError` so the surface text is
+/// `error — secrets plugin returned an unrecognized {what} document`.
+fn secrets_bad_output_text(what: &str) -> String {
+    secrets_error_text(&SecretsError {
+        reason: SecretsUnavailableReason::Error,
+        detail: format!("secrets plugin returned an unrecognized {what} document"),
+        kind: None,
+        hint: None,
+    })
+}
+
+/// `SecretsCapability` → the fixture's `CapProps` (camelCase; sets
+/// serialize sorted for determinism).
+fn secrets_capability_json(cap: &SecretsCapability) -> Value {
+    let provider = cap.provider.as_ref().map(|p| {
+        json!({
+            "name": p.name,
+            "domain": p.domain,
+            "cli": p.cli.as_ref().map(|c| json!({
+                "bin": c.bin,
+                "available": c.available,
+                "version": c.version,
+                "detail": c.detail,
+            })),
+            "projectIdConfigured": p.project_id_configured,
+            "reachability": p.reachability.as_ref().map(|r| json!({
+                "status": r.status,
+                "detail": r.detail,
+            })),
+        })
+    });
+    let mut commands: Vec<String> = cap.commands.iter().cloned().collect();
+    commands.sort();
+    let mut mutation_commands: Vec<String> = cap.mutation_commands.iter().cloned().collect();
+    mutation_commands.sort();
+    json!({
+        "contract": cap.contract,
+        "version": cap.version,
+        "plugin": cap.plugin,
+        "provider": provider,
+        "bindings": cap.bindings.iter().map(|b| json!({
+            "name": b.name,
+            "env": b.env,
+            "ref": b.refr,
+            "projectId": b.project_id,
+        })).collect::<Vec<_>>(),
+        "invalidBindings": cap.invalid_bindings.iter().map(|b| json!({
+            "name": b.name,
+            "error": b.error,
+        })).collect::<Vec<_>>(),
+        "configWarnings": cap.config_warnings,
+        "commands": commands,
+        "mutationCommands": mutation_commands,
+        "generatedAt": cap.generated_at,
     })
 }
 
@@ -6777,5 +7774,228 @@ mod tests {
         assert!(notices[0].1.contains("1 session indexed"));
         // Success tail refreshes the store.
         assert!(host.conversations.is_refreshing("m1"));
+    }
+
+    /* ---------------------------- secrets (#939) ---------------------- */
+
+    fn secrets_capability_doc() -> Value {
+        json!({
+            "contract": "herdr-plugins.secrets/v1",
+            "version": "0.9.0",
+            "plugin": "rebuildup.secrets",
+            "provider": {
+                "name": "infisical",
+                "domain": "https://app.infisical.com",
+                "cli": {"bin": "infisical", "available": true, "version": "0.43.0", "detail": null},
+                "project_id_configured": true,
+                "reachability": {"status": "ok", "detail": null}
+            },
+            "bindings": [
+                {"name": "DB_PASSWORD", "env": "DB_PASSWORD", "ref": "prod#DB_PASSWORD", "projectId": "p1"},
+                {"name": "API_KEY", "env": "API_KEY", "ref": "prod#API_KEY", "projectId": null}
+            ],
+            "invalid_bindings": [{"name": "BAD", "error": "missing ref"}],
+            "config_warnings": ["deprecated key"],
+            "commands": ["capability", "resolve", "run", "inject", "config"],
+            "generated_at": "2026-01-03T00:00:00Z"
+        })
+    }
+
+    fn secrets_ready_host() -> SurfaceDataHost {
+        let mut host = SurfaceDataHost::new();
+        let parsed = secrets_capability_from_doc(&secrets_capability_doc());
+        host.secrets.apply_ready(
+            "m1",
+            "herdr-plugins.secrets/v1".to_string(),
+            "0.9.0".to_string(),
+            parsed,
+        );
+        host.secrets_dialogs
+            .insert("m1".to_string(), SecretsDialog::new("m1"));
+        host
+    }
+
+    #[test]
+    fn secrets_props_empty_state_is_loading() {
+        let host = SurfaceDataHost::new();
+        let props = host.secrets_props("m1");
+        assert_eq!(props["machine"], json!("m1"));
+        assert_eq!(props["status"], json!({ "kind": "loading" }));
+        assert_eq!(props["cap"], Value::Null);
+        assert_eq!(props["refreshing"], json!(false));
+        assert_eq!(props["selected"], json!([]));
+        assert_eq!(props["mutations"]["pending"], Value::Null);
+        assert_eq!(props["mutations"]["busy"], json!(false));
+    }
+
+    #[test]
+    fn secrets_capability_result_readies_and_feeds_props() {
+        let mut host = SurfaceDataHost::new();
+        host.secrets.begin_refresh("m1");
+        host.secrets_capability_result("m1", &frame(true, secrets_capability_doc()));
+        let props = host.secrets_props("m1");
+        assert_eq!(
+            props["status"],
+            json!({
+                "kind": "ready",
+                "contract": "herdr-plugins.secrets/v1",
+                "version": "0.9.0"
+            })
+        );
+        let cap = &props["cap"];
+        assert_eq!(cap["bindings"].as_array().unwrap().len(), 2);
+        assert_eq!(cap["bindings"][0]["name"], json!("DB_PASSWORD"));
+        assert_eq!(cap["bindings"][0]["ref"], json!("prod#DB_PASSWORD"));
+        assert_eq!(cap["invalidBindings"][0]["name"], json!("BAD"));
+        assert_eq!(cap["provider"]["projectIdConfigured"], json!(true));
+        // `commands` serialize sorted for determinism.
+        let commands = cap["commands"].as_array().unwrap();
+        let mut sorted = commands.clone();
+        sorted.sort_by_key(|c| c.as_str().unwrap().to_string());
+        assert_eq!(*commands, sorted);
+        // Chain settled — the inflight slot released.
+        assert!(host.secrets.begin_refresh("m1"));
+    }
+
+    #[test]
+    fn secrets_plugin_list_gate_not_installed() {
+        let mut host = SurfaceDataHost::new();
+        let bridge = BridgeHost::for_test();
+        host.secrets.begin_refresh("m1");
+        host.secrets_plugin_list_result(
+            "m1",
+            &frame(true, json!({ "plugins": [] })),
+            &bridge,
+        );
+        let props = host.secrets_props("m1");
+        assert_eq!(props["status"]["kind"], json!("unavailable"));
+        assert_eq!(props["status"]["reason"], json!("not_installed"));
+        assert!(host.secrets.begin_refresh("m1"));
+    }
+
+    #[test]
+    fn secrets_binding_toggle_and_resolve_guard() {
+        let mut host = secrets_ready_host();
+        let bridge = BridgeHost::for_test();
+        // No selection → `runResolve` guards out (no pending call).
+        host.secrets_action(&bridge, "m1", "click:Preview resolve");
+        assert!(!host
+            .pending
+            .values()
+            .any(|p| matches!(p, PendingCall::SecretsResolve { .. })));
+        // Toggle a declared binding → selection + resolve issues.
+        host.secrets_action(&bridge, "m1", "click:binding-toggle:DB_PASSWORD");
+        host.secrets_action(&bridge, "m1", "click:binding-toggle:API_KEY");
+        host.secrets_action(&bridge, "m1", "click:binding-toggle:DB_PASSWORD");
+        assert_eq!(
+            host.secrets_dialogs["m1"].selected.iter().collect::<Vec<_>>(),
+            vec!["API_KEY"]
+        );
+        host.secrets_action(&bridge, "m1", "click:Preview resolve");
+        assert!(host
+            .pending
+            .values()
+            .any(|p| matches!(p, PendingCall::SecretsResolve { names, .. } if names == &vec!["API_KEY".to_string()])));
+        let props = host.secrets_props("m1");
+        assert_eq!(props["selected"], json!(["API_KEY"]));
+        assert_eq!(props["resolve"]["loading"], json!(true));
+    }
+
+    #[test]
+    fn secrets_confirm_run_builds_whitespace_split_args() {
+        let mut host = secrets_ready_host();
+        let bridge = BridgeHost::for_test();
+        {
+            let d = host.secrets_dialogs.get_mut("m1").unwrap();
+            d.selected.insert("DB_PASSWORD".to_string());
+            d.run_command = "  infisical run -- printenv  ".to_string();
+            d.run_args = "FOO=1  BAR=2 ".to_string();
+        }
+        host.secrets_action(&bridge, "m1", "click:Run…");
+        assert!(matches!(
+            host.secrets_dialogs["m1"].pending,
+            Some(SecretsPending::Run { .. })
+        ));
+        host.secrets_action(&bridge, "m1", "click:Run");
+        let run = host
+            .pending
+            .values()
+            .find_map(|p| match p {
+                PendingCall::SecretsRun {
+                    names,
+                    command,
+                    args,
+                    ..
+                } => Some((names.clone(), command.clone(), args.clone())),
+                _ => None,
+            })
+            .expect("run call issued");
+        assert_eq!(run.0, vec!["DB_PASSWORD".to_string()]);
+        assert_eq!(run.1, "infisical run -- printenv");
+        assert_eq!(run.2, vec!["FOO=1", "BAR=2"]);
+        assert!(host.secrets_dialogs["m1"].busy);
+    }
+
+    #[test]
+    fn secrets_probe_result_sets_reachability() {
+        let mut host = secrets_ready_host();
+        host.secrets_dialogs.get_mut("m1").unwrap().probing = true;
+        let mut doc = secrets_capability_doc();
+        doc["provider"]["reachability"] = json!({"status": "auth_missing", "detail": "token expired"});
+        host.secrets_probe_result("m1", &frame(true, doc));
+        let d = &host.secrets_dialogs["m1"];
+        assert!(!d.probing);
+        assert_eq!(
+            d.probe.as_ref().map(|r| r.status.as_str()),
+            Some("auth_missing")
+        );
+        assert_eq!(
+            d.probe.as_ref().and_then(|r| r.detail.as_deref()),
+            Some("token expired")
+        );
+    }
+
+    #[test]
+    fn secrets_inject_result_notice_and_ids() {
+        let mut host = secrets_ready_host();
+        {
+            let d = host.secrets_dialogs.get_mut("m1").unwrap();
+            d.busy = true;
+            d.pending = Some(SecretsPending::Inject {
+                options: SecretsInjectOptions {
+                    surface: "workspace".to_string(),
+                    ..Default::default()
+                },
+            });
+        }
+        host.secrets_inject_result(
+            "m1",
+            &["DB_PASSWORD".to_string()],
+            &SecretsInjectOptions::default(),
+            &frame(
+                true,
+                json!({
+                    "command": "inject",
+                    "ok": true,
+                    "injected": {
+                        "surface": "workspace",
+                        "workspace_id": "ws-9",
+                        "env_names": ["DB_PASSWORD"]
+                    }
+                }),
+            ),
+        );
+        let d = &host.secrets_dialogs["m1"];
+        assert!(!d.busy);
+        assert!(d.pending.is_none());
+        assert_eq!(
+            d.notice.as_deref(),
+            Some("surface created — env: DB_PASSWORD")
+        );
+        let result = d.inject_result.as_ref().unwrap();
+        assert_eq!(result.workspace_id.as_deref(), Some("ws-9"));
+        assert_eq!(result.env_names, vec!["DB_PASSWORD".to_string()]);
+        let props = host.secrets_props("m1");
+        assert_eq!(props["mutations"]["injectResult"]["envNames"], json!(["DB_PASSWORD"]));
     }
 }

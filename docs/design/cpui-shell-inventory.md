@@ -524,6 +524,73 @@ simplified renderings are not a reference.
   - Verified: `cargo check`/`cargo test -p ui-cpui` green (324 tests,
     4 new conversations gating/props tests).
 
+- 2026-12-05 (later still) — `secrets` surface wired end-to-end
+  (#939):
+  - `SurfaceDataHost` secrets leg ports `SecretsSurface`'s container
+    chain over the existing `secrets.rs` port: `secrets: SecretsStore`
+    (`plugin_list` → enabled → skew → `capability`, keep-last-good
+    capability on every failure path), `secrets_dialogs` per machine
+    (`SecretsDialog`: `refreshing`, `selected` set, provider
+    `probing`/`probe`/`probe_error`, `resolve` report/loading/error,
+    all six mutation form fields, `pending`/`busy`/`notice`/`error`/
+    `inject_result`), `secrets_status` lifecycle map,
+    `secrets_quiet_deadline`/`secrets_quiet_fired`/
+    `secrets_last_snapshot_seq` for the 800 ms post-snapshot
+    `scheduleRefresh` debounce, `secrets_capability_cache` field for
+    the ported `SecretsCapabilityCache` (canonical `secretsCapability`
+    has no surface caller — parity only).
+  - `ensure_secrets` per frame: dialog slot creation, `stateKey`
+    named-input readback for the six mutation fields
+    (`secrets:{machine}:inject-workspace|inject-pane|inject-cwd|
+    inject-label|run-command|run-args`), and the loading-status
+    refresh effect (store inflight dedup makes the per-frame call a
+    no-op).
+  - `secrets_sync_machines` = `initSecrets`: online → refresh,
+    offline|disabled → `remove_machine`, first-sight/prune +
+    dialog/status retain; every delivered snapshot resets the 800 ms
+    quiet timer which then revalidates every known machine once.
+  - `secrets_action` routes `click:Refresh secrets`,
+    `click:Probe reachability` (`capability --probe` →
+    `provider.reachability` into `probe`, failures → `probeError`),
+    `click:Preview resolve` (`resolve --binding ...` gated on
+    non-empty selection + `supports(cap,"resolve")`; parsed report
+    lands even with `ok:false`, foreign doc → `plugin_bad_output`),
+    `click:binding-toggle:{name}` (selection Set toggle),
+    `click:Inject…`/`click:Run…` (pending dialog; inject options
+    built verbatim — trimmed non-empty fields only, `direction`
+    rides only for `pane`), `click:Cancel`, and `click:Inject`/
+    `click:Run` confirm → `inject`/`run` `plugin_call`s (run splits
+    args on whitespace, 120 s timeout, `busy` until settle).
+  - Result handlers: `secrets_{plugin_list,capability,probe,resolve,
+    mutation,inject}_result` — chain gates land `not_installed`/
+    `disabled`/`incompatible` via `apply_unavailable`, refresh
+    failures via `apply_refresh_failed` with `classify_secrets_error`
+    `kind`/`hint` extras; mutation settle sets the canonical
+    `surface created — env: {names|"(none)"}` notice + ids (env
+    NAMES only) or `errorText` error; run success sets the honest
+    "child output is not streamed" notice, never fabricated.
+  - `secrets_props` serializes the full `FixtureProps` shape —
+    tagged `status`, `capabilityError`, `cap` (sorted
+    `commands`/`mutationCommands`, provider/cli/reachability,
+    bindings/invalidBindings/configWarnings), `refreshing`,
+    `selected`, `provider`/`resolve`/`mutations` slots; `machine`
+    rides along for the fixture's `stateKey`.
+  - Fixture updates (`components/secrets_surface.rs`): `FixtureProps`
+    gained `machine`; all six mutation inputs emit
+    `stateKey: secrets:{machine}:*`; binding cards render via
+    `ui.stack()` + overlay canvas pushing `click:binding-toggle:
+    {name}` (Space/Enter + `aria-pressed` analogue); the two `Select`
+    triggers gained a click-to-cycle overlay pushing
+    `click:secrets-cycle:{field}:{next}` — recorded diff vs the Web
+    dropdown (no Select popup channel in the manifest).
+  - Recorded diffs: Select dropdowns → click-cycle; dialog has no
+    backdrop/Escape/X dismiss (same gap as sessions/worktrees/
+    conversations); `SecretsCapabilityCache` ported but unused by
+    the surface (canonical `secretsCapability` likewise has no
+    caller).
+  - Verified: `cargo check`/`cargo test -p ui-cpui` green (406
+    tests, 7 new secrets gating/props/result tests).
+
 - 2026-12-05 (matrix refresh) — §2.6 same-state matrix re-run at
   `94714750`-era HEAD via `CPUI_APP_BIN` (all 11 scenarios × both
   legs; `single` from the first pass, remaining 10 after a transient
@@ -539,9 +606,9 @@ simplified renderings are not a reference.
 
 Still open per §1: §1.4
 rename/drag + ⋯ surface-row → surface-content
-wiring (machines/sessions/agent-details/worktrees/mcp/usage/automations
+wiring (machines/sessions/agent-details/worktrees/mcp/usage/automations/conversations/secrets
 wired; other
-kinds still pending placeholders — conversations now wired);
+kinds still pending placeholders);
 §1.5 pane drag-swap +
 `WorkspaceContextCard`/`PaneContextCard` body;
 ⌘⌥Arrow chord verified (`pane_focus_chord` + all canonical guards). §1.6 store parity + resize-handle a11y verified + overflow
@@ -722,7 +789,7 @@ contents, detail polish.
 | Panel renders when `isOpen` **even with zero surfaces** → `PanelEmptyState` "Open a surface" launcher | renders on `is_open` always; zero surfaces → `panel_empty_state` launcher rows (canonical 17-action order) | implemented |
 | Tab bar = 52px row: scrollable chip tabs (`h-6` chips, icon+`max-w-36 truncate` title, active accent+ring, × `icon-xs`), overflow chevrons, "+" add `Menu` (17 surfaces, git/agent-details pane-scoped + disabled), "Hide panel" `icon-xs` | 52px tab bar — canonical chip metrics (h-6, pl-1/pr-1.5, gap-0.5, inner px-1.5 py-0.5, icon 14, title 12px max-w-36 clip, × 24px/12px hover-gated on inactive chips via `panel_chip_hover`), "+"/hide 24px `icon-xs` boxes, canonical paddings; "+" `panel_add_menu` (17-order, anchored, light-dismiss) + "Hide panel" `SidebarCollapsed` glyph | implemented — chip strip is `ui.scroll_tracked().flex_row()`; overflow chevron group (ghost icon-xs, `max(120, viewport*0.75)` paging, `TAB_SCROLL_EDGE_TOLERANCE=1` disable) + active-chip scrollIntoView nearest landed on the vendored tracked-scroll patch; inactive-chip × hover-reveal landed via `panel_chip_hover`; chip drag-reorder landed (`panel_chip_drag` — 4px threshold, canonical midpoint insert index, `moveSurface` post-removal adjustment, opacity-50 + primary insert-bar overlays) |
 | All surfaces stay mounted (hidden inactive) — scroll/selection survives | data pumps stay live for every open surface; only the active surface paints | implemented |
-| Surface contents — 17 kinds; canonical `WorktreesSurface` (#114/#333): `worktree.list` keyed by `{workspace_id}`/`{cwd}` request key, entry rows (Open/Focus/Remove, `eventId`=path), remove-confirm dialog + force `Switch`, create form (branch/base/label → `worktree.create`), keyed `confirmRemove`/`busy`/`createDisabled` parity | `worktrees` + `mcp` + `usage` wired end-to-end — worktrees: `SurfaceDataHost::ensure_worktrees`/`worktrees_action`/`worktrees_props` + `components/worktrees_surface.rs` port (real `ui.text_input` create fields in `MountCx.worktrees`, scope-keyed; `worktrees_retain_scope` per frame = unmount parity); mcp: `ensure_mcp`/`mcp_action`/`mcp_props` + `mcp_sync_machines` (`initMcp` lifecycle) over the existing `mcp.rs` `McpStore` port, `McpSurfaceFixture` render; usage: `ensure_usage`/`usage_action`/`usage_props` + `usage_sync_machines` (`initUsage`) over the `usage.rs` `UsageStore`/`UsageDialog` port — `stateKey` named inputs for the three filter fields, `sections_due` debounce → `usage`/`cost`/`divergence` `plugin_call`s at 60 s, full `FixtureProps` serializer; machines/sessions/agent-details/automations/conversations already wired; remaining 9 kinds still placeholders | implemented for worktrees+mcp+usage+automations+conversations — remaining kinds pending |
+| Surface contents — 17 kinds; canonical `WorktreesSurface` (#114/#333): `worktree.list` keyed by `{workspace_id}`/`{cwd}` request key, entry rows (Open/Focus/Remove, `eventId`=path), remove-confirm dialog + force `Switch`, create form (branch/base/label → `worktree.create`), keyed `confirmRemove`/`busy`/`createDisabled` parity | `worktrees` + `mcp` + `usage` wired end-to-end — worktrees: `SurfaceDataHost::ensure_worktrees`/`worktrees_action`/`worktrees_props` + `components/worktrees_surface.rs` port (real `ui.text_input` create fields in `MountCx.worktrees`, scope-keyed; `worktrees_retain_scope` per frame = unmount parity); mcp: `ensure_mcp`/`mcp_action`/`mcp_props` + `mcp_sync_machines` (`initMcp` lifecycle) over the existing `mcp.rs` `McpStore` port, `McpSurfaceFixture` render; usage: `ensure_usage`/`usage_action`/`usage_props` + `usage_sync_machines` (`initUsage`) over the `usage.rs` `UsageStore`/`UsageDialog` port — `stateKey` named inputs for the three filter fields, `sections_due` debounce → `usage`/`cost`/`divergence` `plugin_call`s at 60 s, full `FixtureProps` serializer; machines/sessions/agent-details/automations/conversations/secrets already wired; remaining 8 kinds still placeholders | implemented for worktrees+mcp+usage+automations+conversations+secrets — remaining kinds pending |
 | `ownsDesktopTitleBar` on Electron wide → drag region + WCO inset + fixed controls strip | n/a decision needed for CPUI window chrome (L1a) | contract decision — record |
 | Narrow sheet mode (`max-width: 980px`) | deferred divergence already recorded | keep recorded |
 | Resize handle: absolute left-edge 4px strip, `role=separator`, drag + ArrowLeft/Right ±16 (Shift ±48), `aria-valuemin/max/now`, persist on release | custom `panel_resize_handle` — 5px grab strip + 1px line, `CursorIcon::ResizeHorizontal`, drag (panel on right → left-drag grows) + ArrowLeft/Right ±16 / Shift ±48 while focused, persist on release | implemented — `ui.resizable` was replaced by the custom handle so Shift ±48 landed; ARIA separator semantics unported (no row-level a11y API) |
