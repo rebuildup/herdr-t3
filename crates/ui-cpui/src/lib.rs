@@ -19,7 +19,6 @@ pub mod git;
 pub mod handoffs;
 pub mod host;
 pub mod inbox;
-pub mod inbox_view;
 pub mod local_storage;
 pub mod machines;
 pub mod manifest;
