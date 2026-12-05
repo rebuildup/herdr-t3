@@ -3332,11 +3332,15 @@ fn pane_grid(
             router.navigate(&Router::settings_hash(Some("connections")));
         }
         Some(CanvasAction::NewWorkspace) => {
+            // Canonical `newWorkspace`: ensure then create, then back
+            // to the default route so the herdr-focused workspace shows.
+            ensure_machine(bridge, machine);
             let _ = bridge.rpc(
                 machine,
                 "workspace.create",
                 serde_json::json!({ "focus": true }),
             );
+            router.navigate("#/");
         }
         _ => {}
     }
@@ -3356,11 +3360,13 @@ fn pane_grid(
             format!("{machine_label} has no workspaces in this herdr session."),
             Some(("New workspace", CanvasAction::NewWorkspace)),
         ) {
+            ensure_machine(bridge, machine);
             let _ = bridge.rpc(
                 machine,
                 "workspace.create",
                 serde_json::json!({ "focus": true }),
             );
+            router.navigate("#/");
         }
         return;
     }

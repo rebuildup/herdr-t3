@@ -293,7 +293,7 @@ impl SidebarView {
             workspace_context_menu(ui, bridge, machine, anchor, &mid, &wsid, &mut self.cx, self.pending_nav.clone(), self.ws_menu.clone(), confirm_close_ws, self.confirm_close.clone());
         }
         if let Some((anchor, mid)) = self.folder_menu.borrow().clone() {
-            folder_context_menu(ui, bridge, anchor, &mid, &mut self.cx, self.folder_menu.clone());
+            folder_context_menu(ui, bridge, anchor, &mid, &mut self.cx, self.folder_menu.clone(), self.pending_nav.clone());
         }
         if let Some((anchor, m, wsid, pid)) = self.agent_menu.borrow().clone() {
             agent_context_menu(
@@ -467,6 +467,20 @@ fn history_button(ui: &mut Ui<'_>, router: &mut Router, back: bool) {
 
 /// `fixedHeader`: search `SidebarInput` + "New workspace" icon button +
 /// hairline. Search text lives in `view.query` (live `text_input`).
+/// Canonical `newWorkspace` (bridge.ts): `ensureMachine` first — a
+/// `machine_connect` client frame; the bridge connects on demand —
+/// then `workspace.create {focus}`. CPUI cannot await reachability
+/// inside the frame loop, so the connect-then-create ordering is the
+/// faithful approximation (recorded). The `navigate("#/")` tail rides
+/// `pending_nav` at each call site.
+fn new_workspace(bridge: &BridgeHost, machine: &str) {
+    let _ = bridge.send_client_frame(json!({
+        "type": "machine_connect",
+        "machine": machine,
+    }));
+    let _ = bridge.rpc(machine, "workspace.create", json!({ "focus": true }));
+}
+
 fn search_block(ui: &mut Ui<'_>, view: &mut SidebarView, bridge: &BridgeHost) {
     let t = view.cx.tokens;
     ui.column().w_fill().p(CONTENT_INSET).children(|ui| {
@@ -520,7 +534,8 @@ fn search_block(ui: &mut Ui<'_>, view: &mut SidebarView, bridge: &BridgeHost) {
                 }
                 if btn.clicked() {
                     if let Some(m) = target {
-                        let _ = bridge.rpc(&m, "workspace.create", json!({ "focus": true }));
+                        new_workspace(bridge, &m);
+                        *view.pending_nav.borrow_mut() = Some("#/".to_string());
                     }
                 }
             });
@@ -603,7 +618,7 @@ fn body(
                     center_note(ui, "No workspaces found", tokens);
                 }
                 if !searching && total_workspaces == 0 && !snapshots_pending {
-                    empty_state(ui, bridge, &machines, tokens);
+                    empty_state(ui, bridge, &machines, tokens, view.pending_nav.clone());
                 }
                 // Connection note — canonical `WorkspaceSidebar` status
                 // line (`px-2 py-2 text-center text-2xs
@@ -888,6 +903,7 @@ fn empty_state(
     bridge: &BridgeHost,
     machines: &[MachineInfo],
     t: crate::tokens::Tokens,
+    pending_nav: Rc<RefCell<Option<String>>>,
 ) {
     let target = machines.first().map(|m| mid(m).to_string());
     ui.row()
@@ -920,7 +936,8 @@ fn empty_state(
                 }
                 if btn.clicked() {
                     if let Some(m) = target {
-                        let _ = bridge.rpc(&m, "workspace.create", json!({ "focus": true }));
+                        new_workspace(bridge, &m);
+                        *pending_nav.borrow_mut() = Some("#/".to_string());
                     }
                 }
             });
@@ -1012,8 +1029,8 @@ fn folder_header(
 /// is offline (`machine_connect` client frame), Disconnect otherwise
 /// (`machine_disconnect`), plus "New workspace here"
 /// (`workspace.create` + `focus` — canonical `newWorkspaceOn`;
-/// `ensureMachine`+`navigate("#/")` approximated by the existing folder
-/// "+" path). Anchored below the header, `align=Start`, light-dismiss.
+/// `ensureMachine`+`navigate("#/")` land via `new_workspace` +
+/// `pending_nav`). Anchored below the header, `align=Start`, light-dismiss.
 fn folder_context_menu(
     ui: &mut Ui<'_>,
     bridge: &BridgeHost,
@@ -1021,6 +1038,7 @@ fn folder_context_menu(
     machine_id: &str,
     cx: &mut MountCx,
     folder_menu: Rc<RefCell<Option<(cpui::Rect, String)>>>,
+    pending_nav: Rc<RefCell<Option<String>>>,
 ) {
     let t = cx.tokens;
     let machine = machine_id.to_string();
@@ -1098,8 +1116,10 @@ fn folder_context_menu(
                     }));
                 }
                 let m = machine.clone();
+                let pn = pending_nav.clone();
                 item(ui, Some(IconName::Edit), "New workspace here", Box::new(move || {
-                    let _ = bridge.rpc(&m, "workspace.create", json!({ "focus": true }));
+                    new_workspace(bridge, &m);
+                    *pn.borrow_mut() = Some("#/".to_string());
                 }));
             });
     });
@@ -1323,8 +1343,12 @@ fn workspace_context_menu(
                     }))
                 });
                 item(ui, Some(IconName::Edit), "New workspace here", false, None, {
-                    let p = serde_json::json!({"focus": true});
-                    Some(rpc("workspace.create", p))
+                    let m2 = mid.clone();
+                    let pn = pending_nav.clone();
+                    Some(Box::new(move || {
+                        new_workspace(bridge, &m2);
+                        *pn.borrow_mut() = Some("#/".to_string());
+                    }) as Box<dyn FnOnce()>)
                 });
                 // Copy workspace ID — canonical `navigator.clipboard`
                 // write; `ui.copy_text` is the cpui clipboard path.

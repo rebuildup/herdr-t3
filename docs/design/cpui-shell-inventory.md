@@ -301,8 +301,12 @@ simplified renderings are not a reference.
     (`workspace.create`+`focus`) — canonical
     `WorkspaceSidebar.tsx` `ContextMenu`; item icons Wifi/WifiOff/Edit
     approximate UnplugIcon/SquarePenIcon (cpui-icons has neither).
-    `newWorkspace`'s `ensureMachine`+`navigate("#/")` tail approximated
-    by the existing folder "+" RPC path (recorded).
+    `newWorkspace`'s `ensureMachine`+`navigate("#/")` tail now lands on
+    every create path — `new_workspace()` in sidebar.rs sends
+    `machine_connect` before `workspace.create` and the `#/`
+    navigation rides `pending_nav` (search-block "+", empty-state CTA,
+    folder + row context menus); the canvas empty-state CTA arms in
+    shell.rs do the same via `ensure_machine` + direct navigate.
   - WorkspaceRow context menu brought to canonical order + icons +
     Copy workspace ID (`ui.copy_text` — the earlier "no clipboard API"
     note was stale; `pane_copy`/`terminal_host` already use it):
