@@ -609,8 +609,7 @@ rename/drag + ⋯ surface-row → surface-content
 wiring (machines/sessions/agent-details/worktrees/mcp/usage/automations/conversations/secrets
 wired; other
 kinds still pending placeholders);
-§1.5 pane drag-swap +
-`WorkspaceContextCard`/`PaneContextCard` body;
+§1.5 `WorkspaceContextCard`/`PaneContextCard` body;
 ⌘⌥Arrow chord verified (`pane_focus_chord` + all canonical guards). §1.6 store parity + resize-handle a11y verified + overflow
 chevrons; header split buttons now render disabled (not absent)
 without a focused pane.
@@ -716,10 +715,11 @@ migration); horizontal scrolling landed on both tab strips
 scroll-offset blocker — right-panel overflow chevrons + active-chip
 scrollIntoView and the left-strip overflow fade are ported; remaining:
 `WorkspaceContextCard`/`PaneContextCard` (L3 composites — trigger
-landed), drag interactions (pane
-drag-swap — tab strip + panel chip + sidebar workspace reorder landed via
-`MountCx::tab_drag`/`panel_chip_drag`/`SidebarView::ws_drag`), remaining surface
-contents, detail polish.
+landed), remaining surface
+contents, detail polish. All four drag interactions landed — tab strip
++ panel chip reorder (`MountCx::tab_drag`/`panel_chip_drag`), sidebar
+workspace reorder (`SidebarView::ws_drag`), pane drag-swap
+(`TerminalHost::pane_drag`).
 
 ## 1. Region inventory — canonical vs CPUI product path
 
@@ -776,7 +776,7 @@ contents, detail polish.
 | Session-state branches via `resolveCanvasSession`: bridge / connecting / loading / stale / down / disabled / error / no-workspaces / no-panes / live — distinct `Empty`/`role=status` presentations with actions | `resolve_canvas_session` + `canvas_empty`/`canvas_status` (`ddc44619`) — disabled/stale/down/error/connecting/loading/no-workspaces/no-panes/live all render with canonical actions (Reconnect/Open Connections/New workspace) | implemented — `bridge` kind unreachable (in-process host, recorded); `Empty` chrome approximated |
 | Pane frames: `paneCanvasView` fractions, hairline emphasis (none/focused/unfocused), `overflow-hidden`, title tooltip, click→focus, operator-role promotion on real input intent | frames + hairlines + terminal mount + click activate | verified — operator role is bridge-owned (`client_session` `operator_intent`/`operator_after_focus_change`/window-activity, shared with the Electron leg); egress promotes on input/IME/mouse-press/link-press; paste now promotes an observing pane too (`paste_text` intent grant, `PaneTerminal.onPasteText` parity) |
 | Pane context menu (Focus/Split right/down/Zoom/Details/Copy output/Close pane) | anchored menu: canonical order — Focus/Split right/down/Zoom/Details…/Copy output…/sep/Close pane + light-dismiss + item icons | implemented — Details… opens `agent-details:{pane}` surface; Copy output… opens `PaneCopyDialog` port; icons ported with cpui-icons approximations (Mouse/Compare/SingleColumn/Expand/Info/Copy/Close — no Columns2/Rows2/Maximize2/MousePointerClick/X equivalents); Split rows' stray destructive styling removed (canonical plain); tab context menu icons likewise (Mouse/Edit/ChevronLeft/ChevronRight/Close) |
-| Pane drag-swap (`pane.swap`) | absent | recorded gap (no pointer-drag DnD) |
+| Pane drag-swap (`pane.swap`) | `TerminalHost::pane_drag` (`PaneDragState`) — press on a pane frame arms when `can_drag_panes` (not zoomed, >1 pane), 4px movement activates, drop target = the other pane under the pointer (canonical dragover self-guard), target frame swaps its hairline for the canonical `ring-2 ring-inset ring-primary` (2px primary border), release over a target commits `pane.swap {source_pane_id, target_pane_id}`, release anywhere else cancels; active drag suppresses click→operator promotion | implemented — terminal drag-select still co-runs during the gesture (canonical sacrifice per the `Copy output…` comment is unverifiable statically; recorded approximation) |
 | `WorkspaceContextCard` overlay for focused agent pane | `ContextCardTrigger` landed (header toggle + persisted `ContextCardStore`); card body absent | L3 composite — record |
 | `PaneMessageDialog` / `PaneCopyDialog` | both ported — `PaneMessageDialog` (agent.prompt / pane.send_text+send_keys, Cmd+Enter); `PaneCopyDialog` in `pane_copy.rs` (transcript+scrollback+agent.read candidates, clean-copy, persisted patterns) | implemented |
 | ⌘/Ctrl+Alt+Arrow `pane.focus_direction` chord | `pane_focus_chord` in `shortcuts.rs` mirrors the platform predicate (mac `cmd&&!ctrl&&!alt`, else `ctrl&&alt&&!cmd`), all four directions → `pane.focus_direction`; guards for palette-open, popup focus (`focus_in_popup` = dialog/menu), editable target, terminal exemption all wired in `product_app.rs` | implemented — `isComposing` residual documented (modified IME keystroke could match, same exposure as DOM) |

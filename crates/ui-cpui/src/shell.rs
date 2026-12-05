@@ -3373,6 +3373,10 @@ fn pane_grid(
         canvas_status(ui, "No panes in this tab.".into());
         return;
     }
+    // Visible pane frames this frame — `(pane_id, rect)` feeding the
+    // drag-swap state machine below.
+    let mut pane_entries: Vec<(String, cpui::Rect)> = Vec::new();
+    let can_drag = canvas.can_drag_panes;
     ui.stack()
         .w_fill()
         .h_fill()
@@ -3388,7 +3392,8 @@ fn pane_grid(
                 if w <= 0.0 || h <= 0.0 {
                     continue;
                 }
-                pane_frame(
+                let pid = pane_view.pane.pane_id.clone().unwrap_or_default();
+                let (rect, _) = pane_frame(
                     ui,
                     bridge,
                     machine,
@@ -3398,15 +3403,72 @@ fn pane_grid(
                     w,
                     h,
                     host,
+                    can_drag,
                 );
+                if !pid.is_empty() {
+                    pane_entries.push((pid, rect));
+                }
             }
         });
+    // Pane drag-swap state machine (issue #111 parity) — the simplest
+    // of the three canvas drag machines: no insert index, the drop
+    // target is simply the *other* pane under the pointer (canonical
+    // `dragover` guards exclude the dragged pane), release over a drop
+    // target commits `pane.swap {source_pane_id, target_pane_id}`;
+    // release anywhere else cancels (`dragend` semantics).
+    let mut held_pane_drag = host.pane_drag.take();
+    if let Some(drag) = held_pane_drag.as_mut() {
+        if ui.input().down {
+            if let Some((px, py)) = ui.input().pointer {
+                if !drag.active
+                    && (px - drag.start.0).abs() + (py - drag.start.1).abs() > 4.0
+                {
+                    drag.active = true;
+                }
+                if drag.active {
+                    drag.drop = pane_entries
+                        .iter()
+                        .find(|(id, r)| {
+                            *id != drag.id
+                                && px >= r.x
+                                && px < r.x + r.w
+                                && py >= r.y
+                                && py < r.y + r.h
+                        })
+                        .map(|(id, _)| id.clone());
+                }
+            }
+        } else {
+            let commit = drag
+                .active
+                .then(|| (drag.id.clone(), drag.drop.clone()));
+            held_pane_drag = None;
+            if let Some((source, Some(target))) = commit {
+                if source != target {
+                    let _ = bridge.rpc(
+                        machine,
+                        "pane.swap",
+                        serde_json::json!({
+                            "source_pane_id": source,
+                            "target_pane_id": target,
+                        }),
+                    );
+                }
+            }
+        }
+    }
+    host.pane_drag = held_pane_drag;
 }
 
 /// One pane frame at its herdr rect — hairline emphasis border per
 /// `PaneFrameEmphasis` (interaction.md §1: focused gets the stronger
 /// hairline, never a full frame; single-pane/zoomed get none),
 /// `overflow-hidden`, terminal attach filling the interior.
+/// Drag-swap (issue #111 parity): press arms `host.pane_drag` when
+/// `can_drag`, the drop-target pane gets the canonical
+/// `ring-2 ring-inset ring-primary` (2px primary border), and an
+/// active drag suppresses click→operator promotion. Returns the frame
+/// rect + pressed flag for the canvas drag machine.
 #[allow(clippy::too_many_arguments)]
 fn pane_frame(
     ui: &mut Ui<'_>,
@@ -3418,13 +3480,14 @@ fn pane_frame(
     w: f32,
     h: f32,
     host: &mut TerminalHost,
-) {
+    can_drag: bool,
+) -> (cpui::Rect, bool) {
     use state_projections::PaneFrameEmphasis as Emphasis;
     let theme = ui.theme();
     let pane = pane_view.pane;
     let pane_id = pane.pane_id.clone().unwrap_or_default();
     if pane_id.is_empty() {
-        return;
+        return (cpui::Rect::default(), false);
     }
     let cwd = pane.cwd.clone().unwrap_or_default();
 
@@ -3441,6 +3504,26 @@ fn pane_frame(
         Emphasis::Focused => Some(theme.foreground.alpha(if dark { 0.30 } else { 0.15 })),
         Emphasis::Unfocused => Some(theme.border.alpha(0.4)),
     };
+    // Canonical drag-swap render state: the drop-target pane swaps its
+    // hairline for `ring-2 ring-inset ring-primary` (2px primary
+    // border — inset geometry loss inside `overflow-hidden` is
+    // negligible), and an active drag suppresses click→operator
+    // promotion (`onClick` never fires mid-drag in the DOM either).
+    let drop_target = host
+        .pane_drag
+        .as_ref()
+        .map(|d| d.active && d.drop.as_deref() == Some(pane_id.as_str()))
+        .unwrap_or(false);
+    let drag_active = host
+        .pane_drag
+        .as_ref()
+        .map(|d| d.active)
+        .unwrap_or(false);
+    let frame_border = if drop_target {
+        Some((2.0, crate::tokens::tokens(dark).primary))
+    } else {
+        hairline.map(|c| (1.0, c))
+    };
 
     let cell = ui
         .column()
@@ -3448,7 +3531,7 @@ fn pane_frame(
         .h(h)
         .offset(x, y)
         .overflow_hidden()
-        .when_some(hairline, |c, color| c.border(1.0, color));
+        .when_some(frame_border, |c, (bw, color)| c.border(bw, color));
     let (_, response) = cell.children_with_response(|ui| {
         if dead {
             ui.column()
@@ -3475,14 +3558,27 @@ fn pane_frame(
             // `measure_host` → the attach-link pty resize.
             ui.column().w_fill().h_fill().children(|ui| {
                 let element = host.mount_element(ui, &pane_key);
-                if element.clicked() {
+                if element.clicked() && !drag_active {
                     host.activate(bridge, machine, &pane_id);
                 }
             });
         }
     });
-    if response.clicked() {
+    let pressed = response.pressed();
+    if response.clicked() && !drag_active {
         host.activate(bridge, machine, &pane_id);
+    }
+    // Drag-swap arming — canonical `draggable` on the pane frame;
+    // disabled while zoomed or single-pane (`canDragPanes`).
+    if pressed && can_drag {
+        if let Some(p) = ui.input().pointer {
+            host.pane_drag = Some(crate::terminal_host::PaneDragState {
+                id: pane_id.clone(),
+                start: p,
+                active: false,
+                drop: None,
+            });
+        }
     }
     // `ContextMenuTrigger` — right-click opens the pane context menu
     // anchored at the cell (issue #113 parity). `pane_id` rides along
@@ -3490,6 +3586,7 @@ fn pane_frame(
     if response.secondary_clicked() {
         *host.ctx_menu.borrow_mut() = Some((response.rect(), pane_id.clone()));
     }
+    (response.rect(), pressed)
 }
 
 /* ------------------------------ right panel --------------------------- */
