@@ -174,6 +174,7 @@ KNOWN_UI_KEYS=(
   "herdr-t3:sidebar-open"
   "herdr-t3:sidebar-width"
   "herdr-t3:right-panel:v1"
+  "herdr-t3:context-card:v1"
 )
 
 SPEC_SET="{}"
@@ -225,6 +226,7 @@ mutate_narrow() { :; }
 mutate_multi_machine() { :; }
 mutate_pane_menu() { :; }
 mutate_panel_add() { :; }
+mutate_context_card() { :; }
 
 spec_single()     { SPEC_SET='{}'; }
 spec_sidebar_closed() {
@@ -302,6 +304,22 @@ PY
 )
 }
 
+spec_context_card() {
+  # Interaction leg (#1015 §1.5): `WorkspaceContextCard` open over the
+  # canvas. Both legs read the same persisted `herdr-t3:context-card:v1`
+  # open flag keyed `local\n<workspace-id>`; no click action needed —
+  # the card renders on load.
+  SPEC_SET=$(python3 - "$WS_A_ID" <<'PY'
+import json, sys
+ws = sys.argv[1]
+scope = "local\n" + ws
+print(json.dumps({
+    "herdr-t3:context-card:v1": {scope: True},
+}))
+PY
+)
+}
+
 # Scenario function names use underscores (bash identifiers cannot
 # contain the dashes used in scenario/shot names).
 run_leg() { # $1 = scenario name (dashes ok), $2 = underscored fn suffix
@@ -347,6 +365,7 @@ SCENARIOS_ALL=(
   "multi-machine"
   "pane-menu"
   "panel-add"
+  "context-card"
 )
 
 if [[ $# -gt 0 ]]; then

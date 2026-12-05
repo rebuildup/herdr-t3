@@ -888,9 +888,37 @@ fn render_items_menu(ui: &mut Ui<'_>, mx: f32, my: f32) -> bool {
                         .find(|(i, _)| i == id)
                         .map(|(_, v)| v)
                         .unwrap_or(*default);
-                    let label_full = format!("{} {}", if visible { "✓" } else { " " }, label);
-                    if action_row(ui, &colors, IconName::Check, &label_full, false) {
-                        writes.push((id.to_string(), !visible));
+                    // `MenuCheckboxItem` — the check glyph occupies the
+                    // icon slot only while checked.
+                    if visible {
+                        if action_row(ui, &colors, IconName::Check, label, false) {
+                            writes.push((id.to_string(), false));
+                        }
+                    } else {
+                        // Unchecked rows keep the label aligned with an
+                        // empty icon-width spacer.
+                        let (_, clicked) = ui
+                            .row()
+                            .h(32.0)
+                            .w_fill()
+                            .items_center()
+                            .gap(10.0)
+                            .px(10.0)
+                            .rounded(8.0)
+                            .hover(|st| st.bg(colors.hover))
+                            .children_with_response(|ui| {
+                                ui.column().w(16.0).h(16.0);
+                                ui.text(label.to_string())
+                                    .text_size(13.0)
+                                    .font_medium()
+                                    .text_color(colors.label);
+                            });
+                        if clicked.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        if clicked.clicked() {
+                            writes.push((id.to_string(), true));
+                        }
                     }
                 }
             });
