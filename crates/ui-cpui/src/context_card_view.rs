@@ -120,7 +120,11 @@ fn info_row(ui: &mut Ui<'_>, colors: &RowColors, icon_name: Option<IconName>, te
             if let Some(name) = icon_name {
                 crate::shell::icon(ui, name, 16.0, colors.icon);
             }
-            let el = ui.text(text.to_string()).text_size(13.0).text_color(colors.label);
+            let el = ui
+                .text(text.to_string())
+                .text_size(13.0)
+                .text_color(colors.label)
+                .truncate();
             if medium {
                 el.font_medium();
             }
@@ -151,7 +155,8 @@ fn action_row(
         ui.text(label.to_string())
             .text_size(13.0)
             .font_medium()
-            .text_color(colors.label);
+            .text_color(colors.label)
+            .truncate();
     });
     if !disabled && resp.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
@@ -207,7 +212,8 @@ fn card_section(
                     ui.text(title.to_string())
                         .text_size(11.0)
                         .font_medium()
-                        .text_color(colors.meta);
+                        .text_color(colors.meta)
+                        .truncate();
                     ui.row().gap(4.0).items_center().children(actions);
                 });
         }
@@ -650,8 +656,9 @@ fn card_body(
                             ui.column().w_fill().children(|ui| {
                                 ui.text(task.name.clone())
                                     .text_size(13.0)
-                                    .text_color(colors.label);
-                                ui.text(detail).text_size(11.0).text_color(colors.meta);
+                                    .text_color(colors.label)
+                                    .truncate();
+                                ui.text(detail).text_size(11.0).text_color(colors.meta).truncate();
                             });
                             ui.row().gap(2.0).items_center().children(|ui| {
                                 if task.schedule.kind != "webhook"
