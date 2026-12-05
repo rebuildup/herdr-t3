@@ -1296,12 +1296,16 @@ fn content_region(
                 });
                 // `WorkspaceContextCard` — rendered while the persisted
                 // per-scope open flag is set and a focused pane exists.
+                // The scope keys off the workspace *record* id, matching
+                // the header trigger's scope exactly.
+                let view = derive_workspace(snapshot, workspace_id);
                 let card_scope = format!(
                     "{machine}\n{}",
-                    workspace_id.unwrap_or("")
+                    view.workspace
+                        .and_then(|w| w.workspace_id.as_deref())
+                        .unwrap_or("")
                 );
                 if context_cards.snapshot(&card_scope).open {
-                    let view = derive_workspace(snapshot, workspace_id);
                     if let Some(focused) = view.focused_pane {
                         if let Some(anchor) = trigger_rect_cell.get() {
                             let agents: Vec<protocol_codec::AgentInfo> = snapshot
@@ -1317,7 +1321,10 @@ fn content_region(
                                 .find(|m| m.id.as_deref() == Some(machine))
                                 .and_then(|m| m.label.clone().or_else(|| m.id.clone()))
                                 .unwrap_or_else(|| machine.to_string());
-                            let ws_id = workspace_id.unwrap_or("");
+                            let ws_id = view
+                                .workspace
+                                .and_then(|w| w.workspace_id.as_deref())
+                                .unwrap_or("");
                             let branch = worktrees.branch(machine, ws_id).map(str::to_string);
                             let input = crate::context_card_view::ContextCardInput {
                                 machine,
