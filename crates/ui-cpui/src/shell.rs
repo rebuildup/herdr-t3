@@ -137,6 +137,19 @@ pub struct PanelState {
     /// group-hover:opacity-100`); one-frame lag, same as
     /// `MountCx::tab_hover`.
     panel_chip_hover: Option<String>,
+    /// In-flight chip drag-reorder (canonical HTML5 drag): press
+    /// origin + surface id; `active` once the pointer passes the 4px
+    /// threshold, `drop` is the live insert index.
+    panel_chip_drag: Option<PanelChipDrag>,
+}
+
+/// In-flight right-panel chip drag: surface id + press origin,
+/// activation threshold, and the live drop-insert index.
+struct PanelChipDrag {
+    id: String,
+    start_x: f32,
+    active: bool,
+    drop: Option<usize>,
 }
 
 /// In-flight right-panel edge drag: pointer origin + width at grab.
@@ -170,6 +183,7 @@ impl PanelState {
             panel_last_active: None,
             panel_had_overflow: false,
             panel_chip_hover: None,
+            panel_chip_drag: None,
         };
         // §2.6 capture hook — `hoxay-cpui:capture-action` names an
         // interaction state the matrix legs photograph (menus/dialogs
@@ -3416,6 +3430,8 @@ fn right_panel(
     // See `tab_strip`: canonical accent surfaces use the T3 token,
     // not the engine `accent` (= primary).
     let accent = crate::tokens::tokens(ui.theme().is_dark()).accent;
+    // Canonical `bg-primary` drop-insert bar — the real T3 primary.
+    let primary = crate::tokens::tokens(ui.theme().is_dark()).primary;
     let active_id = state
         .active_surface_id
         .clone()
@@ -3487,9 +3503,31 @@ fn right_panel(
                         .gap(4.0)
                         .children_with_response(|ui| {
                     let mut rects = Vec::new();
-                    for surface in &state.surfaces {
+                    // Drag-reorder render state (canonical HTML5 drag):
+                    // dragged chip at `opacity-50`, 2px primary insert
+                    // bar at the drop index's chip edge.
+                    let drag_render = panel
+                        .panel_chip_drag
+                        .as_ref()
+                        .and_then(|d| {
+                            if d.active {
+                                Some((d.id.clone(), d.drop))
+                            } else {
+                                None
+                            }
+                        });
+                    for (index, surface) in state.surfaces.iter().enumerate() {
                         let sid = surface.id().to_string();
                         let is_active = active_id.as_deref() == Some(sid.as_str());
+                        let is_dragged = drag_render
+                            .as_ref()
+                            .map(|(id, _)| id == &sid)
+                            .unwrap_or(false);
+                        let insert_before = drag_render
+                            .as_ref()
+                            .and_then(|(_, d)| *d)
+                            .map(|d| d == index)
+                            .unwrap_or(false);
                         let title = surface_tab_title(surface, snapshot);
                         // Chip — canonical `h-6 min-w-0 shrink-0
                         // items-center gap-0.5 rounded-md pl-1 pr-1.5
@@ -3517,7 +3555,31 @@ fn right_panel(
                                 !is_active,
                                 |r| r.hover(|s| s.bg(accent.alpha(0.6))),
                             )
+                            .when(is_dragged, |r| r.opacity(0.5))
                             .children_with_response(|ui| {
+                                // Drop-insert indicator — canonical
+                                // `absolute -left-0.5 w-0.5 h-full
+                                // bg-primary`: zero-width slot +
+                                // negative offset overlays the chip's
+                                // left edge without layout space (the
+                                // before/after forms coincide except
+                                // at the strip end, which follows the
+                                // loop below).
+                                if insert_before {
+                                    ui.row()
+                                        .w(0.0)
+                                        .h(24.0)
+                                        .children(|ui| {
+                                            ui.container(
+                                                cpui::Style::default()
+                                                    .w(2.0)
+                                                    .h(cpui::Sizing::FILL),
+                                            )
+                                            .offset(-7.0, 0.0)
+                                            .bg(primary)
+                                            .children(|_| {});
+                                        });
+                                }
                                 // Inner tab `<button>` — `flex
                                 // min-w-0 items-center gap-1.5 px-1.5
                                 // py-0.5`: icon size-3.5 + `max-w-36
@@ -3595,7 +3657,25 @@ fn right_panel(
                         if chip_resp.hovered() {
                             ui.set_cursor(CursorIcon::Pointer);
                         }
-                        if chip_resp.clicked() {
+                        // Press begins a potential drag; the click
+                        // activate below is suppressed once the drag
+                        // passes its threshold.
+                        if chip_resp.pressed() {
+                            if let Some((x, _)) = ui.input().pointer {
+                                panel.panel_chip_drag = Some(PanelChipDrag {
+                                    id: sid.clone(),
+                                    start_x: x,
+                                    active: false,
+                                    drop: None,
+                                });
+                            }
+                        }
+                        let dragging = panel
+                            .panel_chip_drag
+                            .as_ref()
+                            .map(|d| d.active)
+                            .unwrap_or(false);
+                        if chip_resp.clicked() && !dragging {
                             panel.store.activate_surface(scope, &sid);
                         }
                         // Publish this frame's chip hover for next
@@ -3603,6 +3683,28 @@ fn right_panel(
                         if chip_resp.hovered() {
                             panel.panel_chip_hover = Some(sid.clone());
                         }
+                    }
+                    // Strip-end insert bar (`insertAfter` on the last
+                    // chip has no next sibling to coincide with).
+                    if drag_render
+                        .as_ref()
+                        .and_then(|(_, d)| *d)
+                        .map(|d| d == state.surfaces.len())
+                        .unwrap_or(false)
+                    {
+                        ui.row()
+                            .w(0.0)
+                            .h(24.0)
+                            .children(|ui| {
+                                ui.container(
+                                    cpui::Style::default()
+                                        .w(2.0)
+                                        .h(cpui::Sizing::FILL),
+                                )
+                                .offset(-1.0, 0.0)
+                                .bg(primary)
+                                .children(|_| {});
+                            });
                     }
                     rects
                         });
@@ -3618,6 +3720,67 @@ fn right_panel(
                         })
                         .unwrap_or((false, false, false));
                     panel.panel_tab_rects = chip_rects.into_iter().collect();
+                    // Chip drag state machine — one pass per frame:
+                    // 4px threshold activation, live insert index from
+                    // the pointer's chip (canonical midpoint rule; no
+                    // update over the dragged chip itself), release
+                    // commit via `moveSurface` with the canonical
+                    // post-removal index adjustment. Dropping back on
+                    // the dragged chip is a no-op, as is the canonical
+                    // `drag === surface.id` guard.
+                    let mut held_drag = panel.panel_chip_drag.take();
+                    if let Some(drag) = held_drag.as_mut() {
+                        if ui.input().down {
+                            if let Some((x, _)) = ui.input().pointer {
+                                if !drag.active && (x - drag.start_x).abs() > 4.0 {
+                                    drag.active = true;
+                                }
+                                if drag.active {
+                                    for (idx, surface) in state.surfaces.iter().enumerate() {
+                                        let id = surface.id().to_string();
+                                        if id == drag.id {
+                                            continue;
+                                        }
+                                        if let Some(r) = panel.panel_tab_rects.get(&id) {
+                                            if x >= r.x && x < r.x + r.w {
+                                                drag.drop = Some(
+                                                    if x < r.x + r.w / 2.0 {
+                                                        idx
+                                                    } else {
+                                                        idx + 1
+                                                    },
+                                                );
+                                                break;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            let commit = drag.active.then(|| (drag.id.clone(), drag.drop));
+                            held_drag = None;
+                            if let Some((drag_id, drop)) = commit {
+                                let over_self = panel
+                                    .panel_tab_rects
+                                    .get(&drag_id)
+                                    .zip(ui.input().pointer)
+                                    .map(|(r, (x, _))| x >= r.x && x < r.x + r.w)
+                                    .unwrap_or(false);
+                                if let (Some(insert), false) = (drop, over_self) {
+                                    let from = state
+                                        .surfaces
+                                        .iter()
+                                        .position(|s| s.id().to_string() == drag_id);
+                                    if let Some(from) = from {
+                                        let adjusted =
+                                            if insert > from { insert - 1 } else { insert };
+                                        panel.store.move_surface(scope, &drag_id, adjusted);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    panel.panel_chip_drag = held_drag;
                     // `scrollIntoView` nearest — the canonical effect
                     // re-runs on `activeSurfaceId` change and when the
                     // strip starts overflowing; last frame's chip rects
