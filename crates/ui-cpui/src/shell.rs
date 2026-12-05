@@ -687,6 +687,15 @@ impl ShellView {
                 // Engine-native rail: drag + arrow keys + a11y splitter,
                 // min 208 / max window-640 per the contract.
                 let max_w = (win_w - MAIN_CONTENT_MIN_WIDTH).max(SIDEBAR_MIN_WIDTH);
+                // Settings → General "Confirm before closing workspace"
+                // (issue #85): gates the workspace context-menu Close item.
+                let confirm_close_ws = panel
+                    .store
+                    .storage()
+                    .get_json(crate::settings::GENERAL_KEY)
+                    .and_then(|v| v.as_object().cloned())
+                    .map(|m| crate::settings::parse_general_settings(&m).confirm_close_workspace)
+                    .unwrap_or(false);
                 ui.resizable(sidebar_width)
                     .min(SIDEBAR_MIN_WIDTH)
                     .max(max_w)
@@ -698,6 +707,7 @@ impl ShellView {
                             &machine,
                             active_route,
                             &self.worktrees,
+                            confirm_close_ws,
                         );
                     })
                     .second(|ui| {
