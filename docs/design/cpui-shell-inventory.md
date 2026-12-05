@@ -651,9 +651,10 @@ migration); horizontal scrolling landed on both tab strips
 scroll-offset blocker — right-panel overflow chevrons + active-chip
 scrollIntoView and the left-strip overflow fade are ported; remaining:
 `WorkspaceContextCard`/`PaneContextCard` (L3 composites — trigger
-landed), drag interactions (workspace tab reorder, sidebar
-workspace reorder, pane drag-swap — panel chip reorder landed
-via `panel_chip_drag`), remaining surface contents, detail polish.
+landed), drag interactions (sidebar workspace reorder, pane
+drag-swap — tab strip + panel chip reorder landed via
+`MountCx::tab_drag`/`panel_chip_drag`), remaining surface
+contents, detail polish.
 
 ## 1. Region inventory — canonical vs CPUI product path
 
@@ -695,7 +696,7 @@ via `panel_chip_drag`), remaining surface contents, detail polish.
 | Canonical | CPUI today | Verdict |
 | --- | --- | --- |
 | `WorkspaceBreadcrumb` machine › `workspaceTitle · branch` (MiddleTruncate) | breadcrumb row — machine label › `workspace_title(ws, branch)` with truncate | implemented — `N.` prefix invention removed |
-| `TabStrip`: hairline + horizontal scroller (overflow fade + chevrons), tab pills (`AgentIdentityIcon` + label, selected = accent+inset ring, hover-reveal × close on inactive / always on active), drag-reorder, context menu, "+" new-tab `HeaderIconButton`, inline rename | pills + close (active always, inactive on hover via `MountCx::tab_hover`, 24px slot keeps width stable) + "+" + context menu + inline rename (double-click); pill row is `ui.scroll_tracked().flex_row()` — real horizontal scroll/scrollbar + overflow fade (stepped `background`-alpha strips over the scroller's right edge via zero-width `offset` overlay; cpui has no mask-image) | implemented — drag-reorder remains a gap (no CPUI DnD primitive); hover × has a one-frame reveal lag |
+| `TabStrip`: hairline + horizontal scroller (overflow fade + chevrons), tab pills (`AgentIdentityIcon` + label, selected = accent+inset ring, hover-reveal × close on inactive / always on active), drag-reorder, context menu, "+" new-tab `HeaderIconButton`, inline rename | pills + close (active always, inactive on hover via `MountCx::tab_hover`, 24px slot keeps width stable) + "+" + context menu + inline rename (double-click); pill row is `ui.scroll_tracked().flex_row()` — real horizontal scroll/scrollbar + overflow fade (stepped `background`-alpha strips over the scroller's right edge via zero-width `offset` overlay; cpui has no mask-image) | implemented — tab drag-reorder landed (`MountCx::tab_drag` — 4px threshold, canonical midpoint insert index, `tab.move` pre-removal `insert_index` with adjacent-drop no-ops per `moveInsertIndex`, dragend-only cancel outside pills, opacity-50 + primary insert-bar overlays); hover × has a one-frame reveal lag |
 | Focused-pane summary (`title · agent` + `AgentStatusBadge`, tooltip `PaneStatusDetail`) | `paneTitle · agent` (title truncate, agent `max-w-28` clip) + `render_badge` gated on `known_agent_status`, `max-w-48`, hidden <768px + hover `pane_status_tooltip` (status label · agent / display_agent / state_labels / cwd, `max-w-64` bottom-anchored) | implemented — immediate-show + solid surface approximations recorded |
 | Zoomed → "Zoomed" secondary button (`pane.zoom` toggle) | compact secondary button wired to `pane.zoom` | implemented |
 | Split right/down direct icon buttons (sm+, `disabled={!focusedPane}`) | Compare/SingleColumn `header_icon_button`s wired to `pane.split`, always rendered ≥640px with canonical `disabled:opacity-50` no-click treatment when no pane is focused | implemented — icon variants (Columns2/Rows2) + `HeaderIconButton` bottom tooltips are approximations/gaps |

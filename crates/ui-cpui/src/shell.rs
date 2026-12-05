@@ -641,6 +641,9 @@ impl ShellView {
         self.panel.data.automations_sync_machines(bridge, now);
         // `initConversations` lifecycle — same shape (conversations.ts, #422).
         self.panel.data.conversations_sync_machines(bridge, now);
+        // `initSecrets` lifecycle — machine transitions plus the
+        // 800 ms post-snapshot revalidation debounce (secrets.ts, #939).
+        self.panel.data.secrets_sync_machines(bridge, now);
         let (wt_results, rest): (Vec<_>, Vec<_>) = passthrough
             .into_iter()
             .partition(|f| f.id.starts_with(WT_ID_PREFIX));
@@ -2694,6 +2697,16 @@ fn tab_strip(
             // sibling. scrollIntoView stays unported (canonical
             // TabStrip has none — only RightPanel does).
             let tabs_handle = ui.scroll_handle();
+            // Drag-reorder render state (canonical `TabStrip` HTML5
+            // drag): dragged pill at `opacity-50`, 2px primary insert
+            // bar at the live insert index. `drop` is already the
+            // canonical pre-removal insert index, so before/after
+            // collapse onto the same gap except at the strip end.
+            let drag_render = cx
+                .tab_drag
+                .as_ref()
+                .and_then(|d| if d.active { Some((d.id.clone(), d.drop)) } else { None });
+            let mut rects: Vec<(String, cpui::Rect)> = Vec::new();
             ui.scroll_tracked(tabs_handle)
                 .flex_row()
                 .w_fill()
@@ -2701,11 +2714,25 @@ fn tab_strip(
                 .items_center()
                 .gap(4.0)
                 .children(|ui| {
-                    for tab in tabs {
+                    // Visible-pill counter — insert indexes count
+                    // rendered pills only (empty-id tabs skip).
+                    let mut vidx = 0usize;
+                    for tab in tabs.iter() {
                         let tab_id = tab.tab_id.clone().unwrap_or_default();
                         if tab_id.is_empty() {
                             continue;
                         }
+                        let index = vidx;
+                        vidx += 1;
+                        let is_dragged = drag_render
+                            .as_ref()
+                            .map(|(id, _)| id == &tab_id)
+                            .unwrap_or(false);
+                        let insert_before = drag_render
+                            .as_ref()
+                            .and_then(|(_, d)| *d)
+                            .map(|d| d == index)
+                            .unwrap_or(false);
                         let label = tab
                             .label
                             .clone()
@@ -2736,7 +2763,29 @@ fn tab_strip(
                             )
                             .when(selected, |r| r.bg(accent))
                             .when(!selected, |r| r.hover(|s| s.bg(theme.muted)))
+                            .when(is_dragged, |r| r.opacity(0.5))
                             .children_with_response(|ui| {
+                                // Drop-insert bar — canonical `absolute
+                                // -left-0.5 w-0.5 bg-primary` on the
+                                // target pill: zero-width slot +
+                                // negative offset overlays the pill's
+                                // left edge (border 1 + pl 8 → child x
+                                // is pill.x+9; bar covers x-2..x).
+                                if insert_before {
+                                    ui.row()
+                                        .w(0.0)
+                                        .h(24.0)
+                                        .children(|ui| {
+                                            ui.container(
+                                                cpui::Style::default()
+                                                    .w(2.0)
+                                                    .h(cpui::Sizing::FILL),
+                                            )
+                                            .offset(-11.0, 0.0)
+                                            .bg(crate::tokens::tokens(theme.is_dark()).primary)
+                                            .children(|_| {});
+                                        });
+                                }
                                 if is_renaming {
                                     // Canonical inline rename: the pill's
                                     // button content swaps for a `w-24`
@@ -2818,10 +2867,30 @@ fn tab_strip(
                                 }
                             });
                         let (_, pill_response) = pill;
+                        rects.push((tab_id.clone(), pill_response.rect()));
                         if pill_response.hovered() {
                             ui.set_cursor(CursorIcon::Pointer);
                         }
-                        if pill_response.clicked() {
+                        // Press begins a potential drag (canonical
+                        // `draggable` — suppressed while renaming);
+                        // the click-focus below is suppressed once
+                        // the drag passes its threshold.
+                        if pill_response.pressed() && !is_renaming {
+                            if let Some((x, _)) = ui.input().pointer {
+                                cx.tab_drag = Some(crate::mount::TabDragState {
+                                    id: tab_id.clone(),
+                                    start_x: x,
+                                    active: false,
+                                    drop: None,
+                                });
+                            }
+                        }
+                        let dragging = cx
+                            .tab_drag
+                            .as_ref()
+                            .map(|d| d.active)
+                            .unwrap_or(false);
+                        if pill_response.clicked() && !dragging {
                             bridge.focus_tab(machine, &tab_id);
                         }
                         // `ContextMenuTrigger` — right-click opens the
@@ -2843,7 +2912,95 @@ fn tab_strip(
                             cx.tab_hover = Some(tab_id.clone());
                         }
                     }
+                    // Strip-end insert bar (insert == visible count —
+                    // the after-half of the last pill).
+                    if drag_render
+                        .as_ref()
+                        .and_then(|(_, d)| *d)
+                        .map(|d| d == vidx)
+                        .unwrap_or(false)
+                    {
+                        ui.row()
+                            .w(0.0)
+                            .h(24.0)
+                            .children(|ui| {
+                                ui.container(
+                                    cpui::Style::default()
+                                        .w(2.0)
+                                        .h(cpui::Sizing::FILL),
+                                )
+                                .offset(-1.0, 0.0)
+                                .bg(crate::tokens::tokens(theme.is_dark()).primary)
+                                .children(|_| {});
+                            });
+                    }
                 });
+            // Tab drag state machine — one pass per frame: 4px
+            // threshold activation, live insert index from the
+            // pointer's pill midpoint (no update over the dragged
+            // pill, like the canonical dragover guard), release
+            // commit via `tab.move` — herdr `insert_index` is
+            // pre-removal and adjacent drops are no-ops
+            // (`moveInsertIndex`, verified against herdr 0.9.5).
+            // Dropping back on the dragged pill cancels.
+            let mut held_tab_drag = cx.tab_drag.take();
+            if let Some(drag) = held_tab_drag.as_mut() {
+                if ui.input().down {
+                    if let Some((x, _)) = ui.input().pointer {
+                        if !drag.active && (x - drag.start_x).abs() > 4.0 {
+                            drag.active = true;
+                        }
+                        if drag.active {
+                            for (idx, (id, r)) in rects.iter().enumerate() {
+                                if *id == drag.id {
+                                    continue;
+                                }
+                                if x >= r.x && x < r.x + r.w {
+                                    drag.drop = Some(
+                                        if x < r.x + r.w / 2.0 { idx } else { idx + 1 },
+                                    );
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    let commit = drag.active.then(|| (drag.id.clone(), drag.drop));
+                    held_tab_drag = None;
+                    if let Some((drag_id, drop)) = commit {
+                        // Canonical fires the move only when the drop
+                        // lands on a non-dragged pill — releasing
+                        // outside the strip or back on the dragged
+                        // pill is a dragend-only cancel.
+                        let over_target = ui
+                            .input()
+                            .pointer
+                            .map(|(x, _)| {
+                                rects.iter().any(|(id, r)| {
+                                    *id != drag_id && x >= r.x && x < r.x + r.w
+                                })
+                            })
+                            .unwrap_or(false);
+                        if let (Some(to), true) = (drop, over_target) {
+                            if let Some(from) =
+                                rects.iter().position(|(id, _)| *id == drag_id)
+                            {
+                                if to != from && to != from + 1 {
+                                    let _ = bridge.rpc(
+                                        machine,
+                                        "tab.move",
+                                        serde_json::json!({
+                                            "tab_id": drag_id,
+                                            "insert_index": to,
+                                        }),
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            cx.tab_drag = held_tab_drag;
             // Canonical scroll-edge fade (`mask-image` last 2rem →
             // transparent when `scrollWidth > clientWidth + 1`): cpui
             // has no mask, so stepped `background`-alpha strips paint
@@ -3760,13 +3917,20 @@ fn right_panel(
                             let commit = drag.active.then(|| (drag.id.clone(), drag.drop));
                             held_drag = None;
                             if let Some((drag_id, drop)) = commit {
-                                let over_self = panel
-                                    .panel_tab_rects
-                                    .get(&drag_id)
-                                    .zip(ui.input().pointer)
-                                    .map(|(r, (x, _))| x >= r.x && x < r.x + r.w)
+                                // Canonical fires the move only when
+                                // the drop lands on a non-dragged chip
+                                // — releasing outside the strip or
+                                // back on the dragged chip cancels.
+                                let over_target = ui
+                                    .input()
+                                    .pointer
+                                    .map(|(x, _)| {
+                                        panel.panel_tab_rects.iter().any(|(id, r)| {
+                                            *id != drag_id && x >= r.x && x < r.x + r.w
+                                        })
+                                    })
                                     .unwrap_or(false);
-                                if let (Some(insert), false) = (drop, over_self) {
+                                if let (Some(insert), true) = (drop, over_target) {
                                     let from = state
                                         .surfaces
                                         .iter()
@@ -4000,6 +4164,13 @@ fn right_panel(
                         pump_now,
                         &panel.cx.named_inputs,
                     ),
+                    // `SecretsSurface` mount path — input readbacks +
+                    // the loading-status refresh effect.
+                    "secrets" => panel.data.ensure_secrets(
+                        bridge,
+                        machine,
+                        &panel.cx.named_inputs,
+                    ),
                     _ => {}
                 }
             }
@@ -4026,6 +4197,7 @@ fn right_panel(
                     Some("usage") => usage_surface(ui, panel, machine),
                     Some("automations") => automations_surface(ui, panel, machine),
                     Some("conversations") => conversations_surface(ui, panel, machine),
+                    Some("secrets") => secrets_surface(ui, panel, machine),
                     Some(kind) => {
                         let title = active.as_ref().map(|s| s.title()).unwrap_or("Surface");
                         ui.column()
@@ -4079,6 +4251,8 @@ fn right_panel(
             panel.data.automations_action(bridge, machine, &event, now);
         } else if active_kind == Some("conversations") {
             panel.data.conversations_action(bridge, machine, &event, now);
+        } else if active_kind == Some("secrets") {
+            panel.data.secrets_action(bridge, machine, &event);
         } else {
             panel.data.machines_action(bridge, machine, &event, now);
         }
@@ -4274,6 +4448,14 @@ fn automations_surface(ui: &mut Ui<'_>, panel: &mut PanelState, machine: &str) {
 fn conversations_surface(ui: &mut Ui<'_>, panel: &mut PanelState, machine: &str) {
     let props = panel.data.conversations_props(machine, panel.now_ms());
     crate::components::conversations_surface::render_fixture(ui, &props, &[], &mut panel.cx);
+}
+
+/// `secrets.surface` — build the live prop bag and render the ported
+/// `SecretsSurface` fixture component (canonical #939 plugin surface;
+/// data ensure ran in the keep-mounted pump).
+fn secrets_surface(ui: &mut Ui<'_>, panel: &mut PanelState, machine: &str) {
+    let props = panel.data.secrets_props(machine);
+    crate::components::secrets_surface::render_fixture(ui, &props, &[], &mut panel.cx);
 }
 
 /// `sessions.surface` — ensure data (the throttled visible-surface
